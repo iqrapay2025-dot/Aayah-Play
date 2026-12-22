@@ -1,0 +1,98 @@
+import type { Metadata } from 'next'
+import { Plus_Jakarta_Sans, Scheherazade_New } from 'next/font/google'
+import { PostHogProvider } from '@/components/PostHogProvider'
+import './globals.css'
+
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-plus-jakarta',
+  display: 'swap',
+})
+
+const scheherazadeNew = Scheherazade_New({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-arabic',
+  display: 'swap',
+})
+
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: 'Aayah Play — Live Multiplayer Surah Trivia',
+    template: '%s | Aayah Play',
+  },
+  description:
+    'Host interactive live Surah trivia sessions for classrooms, study circles, and family nights. Share a 6-digit code, reveal vote distributions, and track real-time leaderboards.',
+  keywords: [
+    'Aayah Play',
+    'Surah trivia',
+    'Quran quiz game',
+    'live multiplayer quiz',
+    'Islamic classroom quiz',
+    'interactive Surah quiz',
+  ],
+  authors: [{ name: 'Aayah Play' }],
+  creator: 'Aayah Play',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: '/',
+    siteName: 'Aayah Play',
+    title: 'Aayah Play — Live Multiplayer Surah Trivia',
+    description:
+      'Turn Surah trivia into live competition with waiting rooms, 20-second speed rounds, vote distribution reveals, and animated leaderboards.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Aayah Play — Live Multiplayer Surah Trivia',
+    description:
+      'Host instant Surah trivia rooms with up to 50 players. No app download or sign-up required.',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-snippet': -1,
+      'max-image-preview': 'large',
+    },
+  },
+}
+
+const webAppJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'Aayah Play',
+  url: siteUrl,
+  applicationCategory: 'EducationalApplication',
+  operatingSystem: 'Web',
+  description:
+    'Interactive multiplayer Surah trivia platform featuring live waiting rooms, 20-second rounds, vote distributions, and real-time leaderboards.',
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+}
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={`${plusJakarta.variable} ${scheherazadeNew.variable}`}>
+      <body className="min-h-screen bg-white font-sans text-[#0B132B] antialiased selection:bg-[#155EEF] selection:text-white">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
+        />
+        <PostHogProvider>{children}</PostHogProvider>
+      </body>
+    </html>
+  )
+}

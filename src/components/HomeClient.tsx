@@ -1,0 +1,538 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { FlatClueIcon } from '@/components/FlatIcons'
+import { Footer } from '@/components/Footer'
+import { MentimeterHeroShowcase } from '@/components/MentimeterHeroShowcase'
+import { Navbar } from '@/components/Navbar'
+import { formatRoomCode, writeSession } from '@/lib/game/session'
+
+const TEMPLATES = [
+  {
+    title: 'Multi-Icon Combos',
+    meta: '8 questions · 20s · Speed scoring',
+    desc: 'Combine sequences of 3 story icons to guess the exact Surah from its key themes.',
+    accent: 'bg-[#196CFF]',
+    badge: 'bg-[#EEF4FF] text-[#196CFF]',
+    tag: 'Popular',
+    mode: 'multi-icon',
+    count: 8,
+    settings: { seconds: 20 as const, speedScoring: true, showLeaderboard: true },
+  },
+  {
+    title: 'Ayah & Audio Challenge',
+    meta: '8 questions · 25s → 30s · Fixed pts',
+    desc: 'Read Arabic & English Ayah clues or listen to recitations and identify the Surah.',
+    accent: 'bg-[#0F9D7A]',
+    badge: 'bg-[#D1FAE5] text-[#047857]',
+    tag: 'Audio + Text',
+    mode: 'ayah-clue',
+    count: 8,
+    settings: { seconds: 30 as const, speedScoring: false, showLeaderboard: true },
+  },
+  {
+    title: 'Makki vs. Madani Blitz',
+    meta: '10 questions · 15s · Speed scoring',
+    desc: 'High-energy 2-button speed rounds testing Surah revelation classification.',
+    accent: 'bg-[#FF5A5F]',
+    badge: 'bg-[#FFE4DE] text-[#D92D20]',
+    tag: 'Fast Blitz',
+    mode: 'makki-madani',
+    count: 10,
+    settings: { seconds: 15 as const, speedScoring: true, showLeaderboard: true },
+  },
+  {
+    title: 'All 10 Quiz Modes Mixed',
+    meta: '10 questions · 20s · Full mix',
+    desc: 'Experience every format in one live session: Odd One Out, Fill-in-Blank, Stories, Next Ayah & more.',
+    accent: 'bg-[#F5A623]',
+    badge: 'bg-[#FEF3C7] text-[#92400E]',
+    tag: 'Full Variety',
+    mode: 'mixed',
+    count: 10,
+    settings: { seconds: 20 as const, speedScoring: true, showLeaderboard: true },
+  },
+]
+
+const FAQS = [
+  {
+    q: 'Do players need an account or app to join?',
+    a: 'No. Players open the join link, scan the host QR code, or enter the 6-digit room code in any mobile or desktop browser.',
+  },
+  {
+    q: 'Can the host customize the timer and scoring mode?',
+    a: 'Yes. Directly inside the waiting room, hosts can choose 15s, 20s, or 30s per question, switch between speed scoring (500–1,000 pts) and fixed points (1,000 pts), and toggle intermediate leaderboard slides.',
+  },
+  {
+    q: 'How do live reactions work during a game?',
+    a: 'Players and hosts can send flat icon reactions (Like, Love, Applause, Streak, Wow) inside the waiting room and answer reveal stages. Reactions float across every connected screen in real time.',
+  },
+  {
+    q: 'What happens if everyone answers before the timer ends?',
+    a: 'The round automatically closes and moves straight to the answer reveal screen with vote distribution bars—no awkward waiting around.',
+  },
+  {
+    q: 'Can I present on a projector or TV with keyboard shortcuts?',
+    a: 'Yes. Hosts can toggle fullscreen mode directly from the top bar and press Enter to advance from the waiting room through each reveal and leaderboard slide.',
+  },
+]
+
+export function HomeClient() {
+  const router = useRouter()
+  const [joinCode, setJoinCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [openFaq, setOpenFaq] = useState<number | null>(0)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const legacy = params.get('code')?.replace(/\D/g, '').slice(0, 6)
+    if (legacy) {
+      router.replace(`/join?code=${legacy}`)
+    }
+  }, [router])
+
+  const hostGame = async (preset?: {
+    title?: string
+    mode?: string
+    count?: number
+    seconds: 15 | 20 | 30
+    speedScoring: boolean
+    showLeaderboard: boolean
+  }) => {
+    if (busy) return
+    setBusy(true)
+    setErr('')
+    try {
+      let generatedQuestions: unknown[] | undefined
+      if (preset?.mode) {
+        const gRes = await fetch('/api/questions/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            count: preset.count ?? 10,
+            category: 'all',
+            mode: preset.mode,
+          }),
+        })
+        if (gRes.ok) {
+          const gData = await gRes.json().catch(() => ({}))
+          if (Array.isArray(gData.questions)) {
+            generatedQuestions = gData.questions
+          }
+        }
+      }
+
+      const res = await fetch('/api/game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create',
+          ...(preset?.title ? { title: preset.title } : {}),
+          ...(generatedQuestions ? { questions: generatedQuestions } : {}),
+          ...(preset
+            ? {
+                settings: {
+                  seconds: preset.seconds,
+                  speedScoring: preset.speedScoring,
+                  showLeaderboard: preset.showLeaderboard,
+                },
+              }
+            : {}),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setErr(data.error ?? 'Could not create a room.')
+        return
+      }
+      writeSession(data.code, { host: data.host })
+      router.push(`/play/${data.code}`)
+    } catch {
+      setErr('Network error. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleUtilityJoin = (e: React.FormEvent) => {
+    e.preventDefault()
+    const clean = joinCode.replace(/\D/g, '').slice(0, 6)
+    router.push(clean ? `/join?code=${clean}` : '/join')
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-white text-[#101828]">
+      <Navbar />
+
+      {/* Mentimeter-Style Top Quick-Join Strip */}
+      <div className="border-b border-[#E4E7EC] bg-[#FAF9F6]">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2.5 px-4 py-2.5 sm:flex-row sm:px-6 lg:px-8">
+          <p className="text-center text-xs font-semibold text-[#475467] sm:text-left sm:text-[13px]">
+            Joining a live game? Enter your 6-digit code to jump right in.
+          </p>
+          <form onSubmit={handleUtilityJoin} className="flex w-full items-center gap-2 sm:w-auto">
+            <label htmlFor="quick-join-code" className="sr-only">
+              6-digit game code
+            </label>
+            <input
+              id="quick-join-code"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="482 910"
+              value={formatRoomCode(joinCode)}
+              onChange={e => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-bold tracking-[0.16em] text-[#101828] tabular-nums placeholder:font-medium placeholder:tracking-normal placeholder:text-[#98A2B3] focus:border-[#196CFF] focus:outline-none sm:w-36"
+            />
+            <button
+              type="submit"
+              className="btn-slide shrink-0 rounded-lg bg-[#101828] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1D2939]"
+            >
+              Join
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <main className="flex-1">
+        {/* 1. Asymmetric Mentimeter Editorial Collage Hero */}
+        <section className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-20 lg:px-8">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* Left Copy Column */}
+            <div className="lg:col-span-6">
+              <h1 className="text-[2.35rem] leading-[1.06] font-extrabold tracking-[-0.04em] text-[#101828] sm:text-[3.4rem] lg:text-[3.75rem]">
+                Listen, learn, and play.{' '}
+                <span className="text-[#196CFF]">Together.</span>
+              </h1>
+
+              <p className="mt-5 max-w-lg text-base leading-relaxed text-[#475467] sm:text-lg">
+                Get every participant answering from their phone in seconds. Launch live waiting rooms, customize timers and scoring, share reactions, and climb the animated leaderboard.
+              </p>
+
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                <button
+                  type="button"
+                  onClick={() => hostGame()}
+                  disabled={busy}
+                  className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60 sm:w-auto sm:text-[15px]"
+                >
+                  <span>{busy ? 'Creating Room…' : 'Host a Game'}</span>
+                  <span aria-hidden="true" className="btn-arrow">
+                    →
+                  </span>
+                </button>
+                <Link
+                  href="/join"
+                  className="btn-slide flex w-full items-center justify-center rounded-xl border border-[#D0D5DD] bg-white px-6 py-3.5 text-sm font-bold text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] sm:w-auto sm:text-[15px]"
+                >
+                  Join with Code
+                </Link>
+              </div>
+
+              {err && (
+                <p role="alert" className="mt-3 text-sm font-semibold text-[#D92D20]">
+                  {err}
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#667085]">
+                <span>Up to 50 players</span>
+                <span className="h-1 w-1 rounded-full bg-[#D0D5DD]" />
+                <span>No app required</span>
+                <span className="h-1 w-1 rounded-full bg-[#D0D5DD]" />
+                <span>Free to host</span>
+              </div>
+            </div>
+
+            {/* Right Verified Muslim Editorial Photo + Flat Overlapping Result Card */}
+            <div className="relative lg:col-span-6">
+              <div className="overflow-hidden rounded-2xl border border-[#E4E7EC] bg-[#F4F1EA]">
+                <img
+                  src="/images/hero-group.jpg"
+                  alt="Four smiling Muslim friends wearing modest attire and hijabs playing a live trivia quiz together around a sunlit wooden table"
+                  className="aspect-[4/3] w-full object-cover"
+                />
+              </div>
+
+              {/* Clean Flat Overlapping Poll Card */}
+              <div className="mt-3 rounded-xl border border-[#D0D5DD] bg-white p-4 shadow-[0_18px_40px_-24px_rgba(16,24,40,0.28)] sm:absolute sm:-bottom-6 sm:-left-6 sm:mt-0 sm:w-64">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="text-[#0F9D7A] uppercase">Live Result</span>
+                  <span className="text-[#667085] tabular-nums">18 votes</span>
+                </div>
+                <p className="mt-1 flex items-center gap-2 text-sm font-extrabold text-[#101828]">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#D1FAE5] text-[#0F9D7A]">
+                    <FlatClueIcon clue="ant" className="h-4 w-4" />
+                  </span>
+                  <span>An-Naml</span>
+                </p>
+                <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[#F4F1EA]">
+                  <div className="h-full w-[78%] rounded-full bg-[#0F9D7A]" />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[11px] font-semibold text-[#475467]">
+                  <span>78% answered right</span>
+                  <span className="font-bold text-[#196CFF] tabular-nums">+940 pts</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Interactive 4-Stage Presenter Studio */}
+        <section className="warm-dots border-y border-[#E4E7EC] py-14 sm:py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-2xl text-center">
+              <p className="text-xs font-bold tracking-[0.14em] text-[#196CFF] uppercase">
+                Interactive Preview
+              </p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
+                Every stage of a live quiz, built in
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#475467] sm:text-base">
+                Click through the four live stages below and tap a reaction to preview how every participant experiences a session.
+              </p>
+            </div>
+
+            <div className="mt-9 sm:mt-11">
+              <MentimeterHeroShowcase />
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Ready-to-Play Templates / Decks Gallery */}
+        <section id="templates" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-bold tracking-[0.14em] text-[#FF5A5F] uppercase">
+                Quiz Formats
+              </p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
+                Start with a ready-made preset
+              </h2>
+            </div>
+            <Link
+              href="/how-to-play"
+              className="group inline-flex items-center gap-1.5 text-sm font-bold text-[#196CFF] hover:text-[#155EEF]"
+            >
+              <span>See scoring rules</span>
+              <span aria-hidden="true" className="btn-arrow">
+                →
+              </span>
+            </Link>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {TEMPLATES.map(tpl => (
+                <article
+                  key={tpl.title}
+                  className="card-hover flex flex-col overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white"
+                >
+                  <div className={`h-2 w-full ${tpl.accent}`} />
+                  <div className="flex flex-1 flex-col p-5">
+                    <span className={`w-fit rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tpl.badge}`}>
+                      {tpl.tag}
+                    </span>
+                    <h3 className="mt-3 text-lg font-extrabold tracking-[-0.02em] text-[#101828]">
+                      {tpl.title}
+                    </h3>
+                    <p className="mt-1 text-xs font-semibold text-[#667085]">{tpl.meta}</p>
+                    <p className="mt-2.5 flex-1 text-sm leading-relaxed text-[#475467]">
+                      {tpl.desc}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        hostGame({
+                          title: tpl.title,
+                          mode: tpl.mode,
+                          count: tpl.count,
+                          ...tpl.settings,
+                        })
+                      }
+                      disabled={busy}
+                      className="btn-slide mt-5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#D0D5DD] bg-[#FAF9F6] px-4 py-2.5 text-xs font-bold text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] disabled:opacity-60"
+                    >
+                      <span>Host Preset</span>
+                      <span aria-hidden="true" className="btn-arrow">
+                        →
+                      </span>
+                    </button>
+                  </div>
+                </article>
+            ))}
+          </div>
+        </section>
+
+        {/* 4. Audience Use-Case Splits with Real Editorial Photography */}
+        <section className="border-y border-[#E4E7EC] bg-[#FAF9F6] py-14 sm:py-20">
+          <div className="mx-auto max-w-6xl space-y-14 px-4 sm:space-y-20 sm:px-6 lg:px-8">
+            {/* Classroom Split */}
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              <div className="overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white lg:col-span-6">
+                <img
+                  src="/images/classroom-session.jpg"
+                  alt="Muslim instructor in hijab leading a live study circle quiz with smiling students holding smartphones in a bright sunlit classroom"
+                  className="aspect-[4/3] w-full object-cover"
+                />
+              </div>
+              <div className="lg:col-span-6">
+                <span className="inline-flex rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857]">
+                  Education &amp; Study Circles
+                </span>
+                <h2 className="mt-4 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
+                  Keep every student actively involved
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-[#475467] sm:text-base">
+                  Switch between speed scoring for energizing reviews or fixed 1,000-point rounds when you want thoughtful accuracy without rushing learners.
+                </p>
+                <ul className="mt-5 space-y-2.5 text-sm font-medium text-[#344054]">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#0F9D7A]" />
+                    <span>Instant QR code joining gets the whole room ready in seconds.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#196CFF]" />
+                    <span>Vote distribution bars highlight common mix-ups immediately.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#F5A623]" />
+                    <span>Fullscreen presenter mode and Enter-key progression keep focus on the room.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            {/* Family Night Split */}
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              <div className="order-2 lg:order-1 lg:col-span-6">
+                <span className="inline-flex rounded-full bg-[#FFE4DE] px-3 py-1 text-xs font-bold text-[#D92D20]">
+                  Family Nights &amp; Gatherings
+                </span>
+                <h2 className="mt-4 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
+                  Friendly competition across every age group
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-[#475467] sm:text-base">
+                  From kids to grandparents, everyone chooses their own flat geometric avatar, sends live reactions between questions, and watches the leaderboard shift after every round.
+                </p>
+                <ul className="mt-5 space-y-2.5 text-sm font-medium text-[#344054]">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#FF5A5F]" />
+                    <span>Live floating emoji reactions keep the living room energized.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#F5A623]" />
+                    <span>Customizable 15s, 20s, and 30s round timers fit any group pace.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#196CFF]" />
+                    <span>Clean top-three podium and full rankings wrap up every game.</span>
+                  </li>
+                </ul>
+              </div>
+              <div className="order-1 overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white lg:order-2 lg:col-span-6">
+                <img
+                  src="/images/family-night.jpg"
+                  alt="Smiling multigenerational Muslim family with women and girls in hijabs playing a live trivia game together on smartphones in a sunlit living room"
+                  className="aspect-[4/3] w-full object-cover"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 5. Interactive FAQ Accordion */}
+        <section id="faq" className="mx-auto max-w-4xl scroll-mt-24 px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+          <div className="text-center">
+            <p className="text-xs font-bold tracking-[0.14em] text-[#196CFF] uppercase">
+              FAQ
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
+              Frequently asked questions
+            </h2>
+          </div>
+
+          <div className="mt-9 divide-y divide-[#E4E7EC] rounded-2xl border border-[#E4E7EC] bg-white">
+            {FAQS.map((item, idx) => {
+              const isOpen = openFaq === idx
+              return (
+                <div key={item.q}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[#FAF9F6] sm:px-6 sm:py-5"
+                  >
+                    <span className="text-sm font-bold text-[#101828] sm:text-base">
+                      {item.q}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#D0D5DD] text-base font-medium text-[#196CFF] transition-transform duration-200 ${
+                        isOpen ? 'rotate-45 border-[#196CFF] bg-[#EEF4FF]' : ''
+                      }`}
+                    >
+                      +
+                    </span>
+                  </button>
+                  <div
+                    className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                      isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <p className="px-5 pb-4 text-sm leading-relaxed text-[#475467] sm:px-6 sm:pb-5">
+                        {item.a}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+
+        {/* 6. Vibrant Bottom CTA Banner */}
+        <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8">
+          <div className="overflow-hidden rounded-2xl bg-[#101828]">
+            <div className="flex h-1.5 w-full">
+              <div className="flex-1 bg-[#196CFF]" />
+              <div className="flex-1 bg-[#FF5A5F]" />
+              <div className="flex-1 bg-[#0F9D7A]" />
+              <div className="flex-1 bg-[#F5A623]" />
+            </div>
+            <div className="flex flex-col items-center justify-between gap-6 px-6 py-10 text-center sm:px-12 sm:py-14 md:flex-row md:text-left">
+              <div className="max-w-xl">
+                <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-white sm:text-4xl">
+                  Ready to host your first room?
+                </h2>
+                <p className="mt-2 text-sm font-medium text-[#D0D5DD] sm:text-base">
+                  Generate a 6-digit code and QR waiting room in one click. No account required.
+                </p>
+              </div>
+              <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => hostGame()}
+                  disabled={busy}
+                  className="btn-slide rounded-xl bg-[#196CFF] px-7 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60"
+                >
+                  {busy ? 'Creating…' : 'Host a Game'}
+                </button>
+                <Link
+                  href="/join"
+                  className="btn-slide rounded-xl border border-white/30 bg-white/10 px-7 py-3.5 text-center text-sm font-bold text-white hover:bg-white/20"
+                >
+                  Join Room
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
+  )
+}

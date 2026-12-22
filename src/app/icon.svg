@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#196CFF" />
+  <text
+    x="32"
+    y="28"
+    text-anchor="middle"
+    fill="#FFFFFF"
+    font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    font-size="16"
+    font-weight="800"
+    letter-spacing="-0.6"
+  >
+    aayah
+  </text>
+  <text
+    x="32"
+    y="47"
+    text-anchor="middle"
+    fill="#DBEAFE"
+    font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    font-size="16"
+    font-weight="800"
+    letter-spacing="-0.6"
+  >
+    play
+  </text>
+</svg>

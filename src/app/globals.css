@@ -1,0 +1,363 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-arabic: var(--font-arabic), "Scheherazade New", Georgia, serif;
+  --color-ink: #101828;
+  --color-slatebody: #475467;
+  --color-muted: #667085;
+  --color-alabaster: #FAF9F6;
+  --color-sand: #F4F1EA;
+  --color-skywash: #EEF4FF;
+  --color-cobalt: #196CFF;
+  --color-coral: #FF5A5F;
+  --color-emerald-brand: #0F9D7A;
+  --color-marigold: #F5A623;
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+body {
+  overflow-x: clip;
+  background-color: #FFFFFF;
+  color: #101828;
+}
+
+.hero-blue-stage {
+  background-color: #196CFF;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.warm-dots {
+  background-color: #FAF9F6;
+  background-image: radial-gradient(rgba(16, 24, 40, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Sliding bottom underline on nav links */
+.nav-link {
+  position: relative;
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: #196CFF;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-link:hover::after,
+.nav-link[data-active='true']::after {
+  transform: scaleX(1);
+}
+
+/* Elevated interactive card hover */
+.card-hover {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -22px rgba(16, 24, 40, 0.18);
+  border-color: #93C5FD;
+}
+
+/* Tactile button with sliding sheen + arrow nudge */
+.btn-slide {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    box-shadow 200ms ease,
+    border-color 180ms ease;
+}
+
+.btn-slide::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.18) 50%, transparent 75%);
+  transform: translateX(-110%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-slide:hover:not(:disabled)::before {
+  transform: translateX(110%);
+}
+
+.btn-slide:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn-slide:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.btn-arrow {
+  display: inline-block;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-slide:hover:not(:disabled) .btn-arrow,
+.group:hover .btn-arrow {
+  transform: translateX(4px);
+}
+
+/* Stage slide-in / slide-out choreography */
+@keyframes stage-enter {
+  0% {
+    opacity: 0;
+    transform: translateX(22px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes stage-exit-left {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-22px) scale(0.992);
+  }
+}
+
+@keyframes stagger-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes reaction-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--r-drift, 16px), -160px, 0) scale(0.95);
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) rotate(0deg);
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 28px), 440px, 0) rotate(var(--spin, 420deg));
+  }
+}
+
+/* Lively Waiting Room "Dancing All Around" Avatar Animations */
+@keyframes avatar-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) translateY(16px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes avatar-hop {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  25% {
+    transform: translate3d(10px, -18px, 0) rotate(4deg);
+  }
+  50% {
+    transform: translate3d(20px, -2px, 0) rotate(-2deg);
+  }
+  75% {
+    transform: translate3d(8px, -15px, 0) rotate(3deg);
+  }
+}
+
+@keyframes avatar-sway {
+  0%, 100% {
+    transform: translate3d(-14px, 0, 0) rotate(-6deg);
+  }
+  30% {
+    transform: translate3d(0, -12px, 0) rotate(0deg);
+  }
+  60% {
+    transform: translate3d(16px, 6px, 0) rotate(6deg);
+  }
+  85% {
+    transform: translate3d(2px, -8px, 0) rotate(-2deg);
+  }
+}
+
+@keyframes avatar-orbit {
+  0% {
+    transform: translate3d(0, -12px, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(18px, 0, 0) rotate(5deg);
+  }
+  50% {
+    transform: translate3d(0, 12px, 0) rotate(0deg);
+  }
+  75% {
+    transform: translate3d(-18px, 0, 0) rotate(-5deg);
+  }
+  100% {
+    transform: translate3d(0, -12px, 0) rotate(0deg);
+  }
+}
+
+@keyframes avatar-bounce-twist {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  20% {
+    transform: translate3d(-10px, -16px, 0) scale(1.06) rotate(-7deg);
+  }
+  45% {
+    transform: translate3d(0, 4px, 0) scale(0.96) rotate(3deg);
+  }
+  70% {
+    transform: translate3d(12px, -14px, 0) scale(1.05) rotate(7deg);
+  }
+}
+
+.stage-enter {
+  animation: stage-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stage-exit-left {
+  animation: stage-exit-left 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.stagger-item {
+  animation: stagger-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-index, 0) * 50ms);
+}
+
+.reaction-bubble {
+  animation: reaction-float 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.confetti-piece {
+  animation: confetti-fall var(--duration, 3.2s) cubic-bezier(0.2, 0.6, 0.4, 1) var(--delay, 0s) infinite;
+}
+
+.dancer-pop {
+  animation: avatar-pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dance-hop {
+  animation: avatar-hop var(--dance-dur, 3.6s) ease-in-out var(--dance-delay, 0s) infinite;
+}
+
+.dance-sway {
+  animation: avatar-sway var(--dance-dur, 4.1s) ease-in-out var(--dance-delay, 0s) infinite;
+}
+
+.dance-orbit {
+  animation: avatar-orbit var(--dance-dur, 4.8s) linear var(--dance-delay, 0s) infinite;
+}
+
+.dance-bounce {
+  animation: avatar-bounce-twist var(--dance-dur, 3.3s) ease-in-out var(--dance-delay, 0s) infinite;
+}
+
+.font-arabic {
+  font-family: var(--font-arabic), "Scheherazade New", Georgia, serif;
+  line-height: 1.95;
+}
+
+.bar-animate {
+  transition: width 950ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bar-vertical-animate {
+  transition: height 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rank-glide {
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms ease, border-color 280ms ease;
+}
+
+@keyframes crown-bob {
+  0%, 100% {
+    transform: rotate(-12deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(-8deg) translateY(-3px);
+  }
+}
+
+.animate-crown {
+  animation: crown-bob 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-enter,
+  .stage-exit-left,
+  .stagger-item,
+  .reaction-bubble,
+  .confetti-piece,
+  .dancer-pop,
+  .dance-hop,
+  .dance-sway,
+  .dance-orbit,
+  .dance-bounce {
+    animation: none !important;
+  }
+  .card-hover,
+  .btn-slide,
+  .btn-slide::before,
+  .btn-arrow,
+  .nav-link::after,
+  .bar-animate {
+    transition: none !important;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
