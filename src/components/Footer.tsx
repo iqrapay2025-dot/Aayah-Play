@@ -108,7 +108,17 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-2 border-t border-[#E4E7EC] pt-6 text-xs font-medium text-[#667085] sm:flex-row">
           <p>© {new Date().getFullYear()} aayahplay. All rights reserved.</p>
-          <p>Live Surah Trivia Platform</p>
+          <p>
+            Built by{' '}
+            <a
+              href="https://myportfolio-rose-pi-89.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#196CFF] underline-offset-4 hover:underline"
+            >
+              Ibn Salman
+            </a>
+          </p>
         </div>
       </div>
     </footer>

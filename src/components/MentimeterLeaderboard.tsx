@@ -60,9 +60,8 @@ export function MentimeterLeaderboard({
   const rowHeight = compact ? 54 : 76
   const rowGap = compact ? 7 : 10
   const slot = rowHeight + rowGap
-  const maxVisible = compact ? 6 : 10
 
-  const top = useMemo(() => board.slice(0, maxVisible), [board, maxVisible])
+  const top = board
   const maxScore = useMemo(
     () => Math.max(1000, ...top.map(p => p.score)),
     [top]
@@ -111,8 +110,6 @@ export function MentimeterLeaderboard({
     }
   }, [top.length, roundIndex])
 
-  const myRank = myId ? board.findIndex(p => p.id === myId) + 1 : 0
-  const myEntry = myId ? board.find(p => p.id === myId) : undefined
   const isReordered = stage === 'reorder' || stage === 'highlight'
   const showGrowth = stage === 'grow' || isReordered
   const showHighlight = stage === 'highlight'
@@ -157,14 +154,14 @@ export function MentimeterLeaderboard({
 
       {/* Main Mentimeter Animated Bar Leaderboard */}
       <div
-        className={`rounded-2xl border ${compact ? 'p-3 sm:p-4' : 'p-4 sm:p-6'} ${
+        className={`rounded-2xl border ${compact ? 'flex min-h-0 flex-1 flex-col p-3 sm:p-4' : 'p-4 sm:p-6'} ${
           isDark
             ? 'border-white/15 bg-white/5 text-white'
             : 'border-[#E4E7EC] bg-white text-[#101828]'
         }`}
       >
         {/* Mentimeter Period Progress Strip */}
-        <div className={`${compact ? 'mb-2.5' : 'mb-4'} flex items-center gap-3`}>
+        <div className={`${compact ? 'mb-2.5 shrink-0' : 'mb-4'} flex items-center gap-3`}>
           <span
             className={`shrink-0 text-[10px] font-extrabold tracking-wider uppercase ${
               isDark ? 'text-white/75' : 'text-[#667085]'
@@ -183,10 +180,19 @@ export function MentimeterLeaderboard({
               isDark ? 'text-white/75' : 'text-[#667085]'
             }`}
           >
-            {periodPct}%
+            All {board.length} {board.length === 1 ? 'player' : 'players'} · {periodPct}%
           </span>
         </div>
 
+        <div
+          className={
+            compact
+              ? 'min-h-0 flex-1 overflow-y-auto pr-1'
+              : board.length > 8
+                ? 'max-h-[68vh] overflow-y-auto pr-1'
+                : ''
+          }
+        >
         <div className="relative w-full" style={{ height: `${totalHeight}px` }}>
           {top.map(p => {
             const oldRank = prevRankMap.get(p.id) ?? 0
@@ -331,22 +337,7 @@ export function MentimeterLeaderboard({
             )
           })}
         </div>
-
-        {/* Outside Top Visible Callout */}
-        {myEntry && myRank > maxVisible && (
-          <div className="mt-3 flex items-center justify-between rounded-xl border border-[#196CFF] bg-[#EEF4FF] px-3.5 py-2 text-[#101828]">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-extrabold text-[#196CFF] tabular-nums">
-                #{myRank}
-              </span>
-              <PlayerAvatar avatarId={myEntry.avatar} size="xs" />
-              <span className="text-xs font-bold">{myEntry.name} (You)</span>
-            </div>
-            <span className="text-xs font-extrabold tabular-nums">
-              {myEntry.score.toLocaleString()} pts
-            </span>
-          </div>
-        )}
+        </div>
       </div>
     </div>
   )

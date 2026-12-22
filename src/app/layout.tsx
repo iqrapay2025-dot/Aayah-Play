@@ -95,6 +95,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       suppressHydrationWarning
       className={`${plusJakarta.variable} ${scheherazadeNew.variable}`}
     >
+      <head>
+        <link rel="preconnect" href="https://cdn.islamic.network" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://cdn.islamic.network" />
+      </head>
       <body className="min-h-screen font-sans text-[#0B132B] antialiased selection:bg-[#155EEF] selection:text-white">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script

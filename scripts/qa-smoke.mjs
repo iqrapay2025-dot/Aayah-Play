@@ -69,7 +69,7 @@ async function main() {
     title: 'QA Smoke Room',
     questions: gMixed.data.questions.slice(0, 3),
     settings: {
-      seconds: 10,
+      seconds: 20,
       speedScoring: true,
       showLeaderboard: true,
       teamMode: true,
@@ -115,18 +115,24 @@ async function main() {
     `phase=${stCountdown.data.phase}, left=${stCountdown.data.countdownLeft}`
   )
 
-  // Wait briefly until countdown completes or advance cleanly into question
-  await postJson('/api/game', { action: 'next', code, host })
-  let stQ = await getJson(`/api/game?code=${code}&host=${host}`)
+  // Wait cleanly until countdown completes into question without skipping straight to reveal
+  let stQ = stCountdown
+  if (stCountdown.data.phase === 'countdown' && stCountdown.data.countdownLeft >= 2) {
+    await new Promise(resolve => setTimeout(resolve, stCountdown.data.countdownLeft * 1000 + 300))
+    stQ = await getJson(`/api/game?code=${code}&host=${host}`)
+  } else if (stCountdown.data.phase === 'countdown') {
+    await new Promise(resolve => setTimeout(resolve, 1600))
+    stQ = await getJson(`/api/game?code=${code}&host=${host}`)
+  }
   if (stQ.data.phase === 'countdown') {
-    await new Promise(resolve => setTimeout(resolve, 3100))
+    await postJson('/api/game', { action: 'next', code, host })
     stQ = await getJson(`/api/game?code=${code}&host=${host}`)
   }
   const ext = await postJson('/api/game', { action: 'extend_timer', code, host })
   stQ = await getJson(`/api/game?code=${code}&host=${host}`)
   assert(
     'extend_timer (+10s)',
-    ext.ok && stQ.data.phase === 'question' && stQ.data.roundSeconds === 20,
+    ext.ok && stQ.data.phase === 'question' && stQ.data.roundSeconds === 30,
     `roundSeconds=${stQ.data.roundSeconds}, phase=${stQ.data.phase}`
   )
 

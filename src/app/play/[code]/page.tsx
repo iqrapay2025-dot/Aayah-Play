@@ -38,7 +38,7 @@ import {
   readSession,
   writeSession,
 } from '@/lib/game/session'
-import { QUIZ_TYPE_LABELS, QuizType } from '@/lib/game/surahs'
+import { QUIZ_TYPE_LABELS, QuizType, SURAHS, normalizeTypedAnswer } from '@/lib/game/surahs'
 import {
   playFanfare,
   playLockIn,
@@ -60,6 +60,8 @@ type RoomSettings = {
   allowLateJoin: boolean
   theme?: PresenterThemeId
   hideResults?: boolean
+  autoAdvance?: boolean
+  leaderboardSeconds?: 10 | 15
 }
 
 type ReactionItem = {
@@ -77,9 +79,12 @@ type GameState = {
   countdownLeft?: number
   roundSeconds?: number
   extraSeconds?: number
+  graceActive?: boolean
+  autoNextIn?: number | null
   answered: number
   settings: RoomSettings
   reactions: ReactionItem[]
+  nextAudioUrl?: string | null
   question: {
     type?: QuizType | null
     clue: string
@@ -146,6 +151,9 @@ function PlayRoomInner() {
   const [joinTeam, setJoinTeam] = useState<TeamId | ''>('')
   const [typedInput, setTypedInput] = useState('')
   const [showPersonalAudio, setShowPersonalAudio] = useState(false)
+  const [audioStatus, setAudioStatus] = useState<'loading' | 'ready' | 'playing' | 'error'>('loading')
+  const audioElRef = useRef<HTMLAudioElement | null>(null)
+  const preloadedAudioRef = useRef<Map<string, HTMLAudioElement>>(new Map())
 
   const [qr, setQr] = useState('')
   const [remoteQr, setRemoteQr] = useState('')
@@ -159,6 +167,9 @@ function PlayRoomInner() {
   const [showQrModal, setShowQrModal] = useState(false)
   const [showRemoteModal, setShowRemoteModal] = useState(false)
   const [barsReady, setBarsReady] = useState(false)
+  const [autoPaused, setAutoPaused] = useState(false)
+  const [autoCountdown, setAutoCountdown] = useState<number | null>(null)
+  const lastAutoKeyRef = useRef<string>('')
 
   const activeStageKeyRef = useRef<string>('')
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -171,7 +182,7 @@ function PlayRoomInner() {
     try {
       if (!testAudioRef.current) {
         testAudioRef.current = new Audio(
-          'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3'
+          'https://cdn.islamic.network/quran/audio/64/ar.alafasy/1.mp3'
         )
         testAudioRef.current.onended = () => setTestingAudio(false)
       }
@@ -358,8 +369,58 @@ function PlayRoomInner() {
       setPicked(rendered.myRound?.choice ?? null)
       setTypedInput('')
       setShowPersonalAudio(false)
+      const url = rendered.question?.audioUrl
+      if (url && preloadedAudioRef.current.get(url)?.readyState && (preloadedAudioRef.current.get(url)?.readyState ?? 0) >= 3) {
+        setAudioStatus('ready')
+      } else {
+        setAudioStatus('loading')
+      }
     }
-  }, [rendered?.phase, rendered?.q, rendered?.myRound?.choice])
+  }, [rendered?.phase, rendered?.q, rendered?.myRound?.choice, rendered?.question?.audioUrl])
+
+  // Eagerly preload current & next recitation audio URLs so playback starts instantly
+  useEffect(() => {
+    const urls = [s?.question?.audioUrl, s?.nextAudioUrl].filter(
+      (u): u is string => typeof u === 'string' && u.startsWith('https://cdn.islamic.network/')
+    )
+    if (urls.length === 0) return
+    const cache = preloadedAudioRef.current
+    for (const url of urls) {
+      if (cache.has(url)) continue
+      try {
+        const el = new Audio()
+        el.preload = 'auto'
+        el.src = url
+        el.load()
+        if (cache.size >= 6) {
+          const oldest = cache.keys().next().value
+          if (oldest) cache.delete(oldest)
+        }
+        cache.set(url, el)
+      } catch {
+        // Ignore audio preload errors in restricted browsers
+      }
+    }
+  }, [s?.question?.audioUrl, s?.nextAudioUrl])
+
+  const handleToggleRecitation = (action: 'toggle' | 'replay') => {
+    const el = audioElRef.current
+    if (!el) return
+    try {
+      if (action === 'replay') {
+        el.currentTime = 0
+        void el.play().catch(() => setAudioStatus('error'))
+        return
+      }
+      if (el.paused) {
+        void el.play().catch(() => setAudioStatus('error'))
+      } else {
+        el.pause()
+      }
+    } catch {
+      setAudioStatus('error')
+    }
+  }
 
   useEffect(() => {
     if (rendered?.phase === 'reveal' || rendered?.phase === 'leaderboard') {
@@ -487,6 +548,42 @@ function PlayRoomInner() {
       setBusy(false)
     }
   }, [session?.host, busy, rendered?.total, post, rawCode, fetchState])
+
+  // Auto-advance reveal -> leaderboard -> next question (host-driven, pauseable)
+  useEffect(() => {
+    const phase = rendered?.phase
+    const qIdx = rendered?.q ?? -1
+    const enabled = rendered?.settings?.autoAdvance !== false
+    if (!enabled || (phase !== 'reveal' && phase !== 'leaderboard')) {
+      setAutoCountdown(null)
+      return
+    }
+    const serverIn = rendered?.autoNextIn
+    const fallback = phase === 'reveal' ? 6 : (rendered?.settings?.leaderboardSeconds ?? 10)
+    const initial = typeof serverIn === 'number' && serverIn >= 0 ? serverIn : fallback
+    setAutoCountdown(initial)
+  }, [rendered?.phase, rendered?.q, rendered?.autoNextIn, rendered?.settings?.autoAdvance, rendered?.settings?.leaderboardSeconds])
+
+  useEffect(() => {
+    const phase = rendered?.phase
+    const enabled = rendered?.settings?.autoAdvance !== false
+    if (!enabled || autoPaused || (phase !== 'reveal' && phase !== 'leaderboard')) return
+    if (autoCountdown === null) return
+
+    const stageKey = `${phase}-${rendered?.q ?? -1}`
+    if (autoCountdown <= 0) {
+      if (session?.host && !busy && lastAutoKeyRef.current !== stageKey) {
+        lastAutoKeyRef.current = stageKey
+        void handleNext()
+      }
+      return
+    }
+
+    const t = setTimeout(() => {
+      setAutoCountdown(prev => (prev === null ? null : Math.max(0, prev - 1)))
+    }, 1000)
+    return () => clearTimeout(t)
+  }, [autoCountdown, autoPaused, rendered?.phase, rendered?.q, rendered?.settings?.autoAdvance, session?.host, busy, handleNext])
 
   // Expanded Host Keyboard Presenter Controls
   useEffect(() => {
@@ -1706,6 +1803,11 @@ function PlayRoomInner() {
                     <span className="rounded-full border border-[#E4E7EC] bg-white px-3 py-1 text-xs font-bold text-[#475467] tabular-nums">
                       {view.answered} / {playerCount} answered
                     </span>
+                    {view.graceActive && (
+                      <span className="rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-extrabold text-[#92400E] tabular-nums">
+                        80%+ answered · Closing in {view.left}s
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -1808,26 +1910,64 @@ function PlayRoomInner() {
 
                   {/* Classroom-Synced Audio Guess */}
                   {view.question.audioUrl && (
-                    <div className="mx-auto my-3 max-w-md rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-3 text-[#101828]">
-                      {session.host ? (
-                        <>
-                          <p className="mb-1.5 text-[11px] font-bold tracking-wider text-[#196CFF] uppercase">
-                            Play Recitation for the Room
-                          </p>
+                    <div className="mx-auto my-3 max-w-md rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-3.5 text-[#101828]">
+                      {session.host || showPersonalAudio ? (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold tracking-wider text-[#196CFF] uppercase">
+                              {session.host ? 'Play Recitation for the Room' : 'Recitation Audio'}
+                            </p>
+                            <span
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                audioStatus === 'playing'
+                                  ? 'bg-[#196CFF] text-white'
+                                  : audioStatus === 'ready'
+                                    ? 'bg-[#D1FAE5] text-[#047857]'
+                                    : audioStatus === 'error'
+                                      ? 'bg-[#FFE4DE] text-[#B42318]'
+                                      : 'bg-[#FEF3C7] text-[#92400E]'
+                              }`}
+                            >
+                              {audioStatus === 'playing'
+                                ? 'Playing'
+                                : audioStatus === 'ready'
+                                  ? 'Ready'
+                                  : audioStatus === 'error'
+                                    ? 'Tap Play to retry'
+                                    : 'Loading audio…'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleRecitation('toggle')}
+                              className="btn-slide rounded-lg bg-[#196CFF] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#1455CC]"
+                            >
+                              {audioStatus === 'playing' ? 'Pause Recitation' : 'Play Recitation'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleRecitation('replay')}
+                              className="btn-slide rounded-lg border border-[#BFDBFE] bg-white px-3.5 py-2 text-xs font-bold text-[#196CFF] hover:bg-[#DBEAFE]"
+                            >
+                              Replay
+                            </button>
+                          </div>
                           <audio
+                            ref={audioElRef}
                             controls
                             src={view.question.audioUrl}
                             preload="auto"
-                            className="h-10 w-full"
+                            onCanPlay={() => setAudioStatus(prev => (prev === 'playing' ? 'playing' : 'ready'))}
+                            onLoadedData={() => setAudioStatus(prev => (prev === 'playing' ? 'playing' : 'ready'))}
+                            onPlaying={() => setAudioStatus('playing')}
+                            onPause={() => setAudioStatus('ready')}
+                            onEnded={() => setAudioStatus('ready')}
+                            onWaiting={() => setAudioStatus('loading')}
+                            onError={() => setAudioStatus('error')}
+                            className="h-9 w-full"
                           />
-                        </>
-                      ) : showPersonalAudio ? (
-                        <audio
-                          controls
-                          src={view.question.audioUrl}
-                          preload="auto"
-                          className="h-10 w-full"
-                        />
+                        </div>
                       ) : (
                         <div className="flex flex-col items-center gap-2 py-1">
                           <p className="text-xs font-bold text-[#1E3A8A]">
@@ -1836,7 +1976,7 @@ function PlayRoomInner() {
                           <button
                             type="button"
                             onClick={() => setShowPersonalAudio(true)}
-                            className="rounded-lg bg-white px-3 py-1 text-[11px] font-bold text-[#196CFF] border border-[#BFDBFE]"
+                            className="rounded-lg border border-[#BFDBFE] bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#196CFF] hover:bg-[#DBEAFE]"
                           >
                             Playing remotely? Listen on my device
                           </button>
@@ -1870,25 +2010,76 @@ function PlayRoomInner() {
                       Players are typing their Surah answer…
                     </div>
                   ) : (
-                    <form
-                      onSubmit={handleTypedSubmit}
-                      className="mx-auto flex w-full max-w-xl flex-col gap-2.5 sm:flex-row"
-                    >
-                      <input
-                        value={typedInput}
-                        disabled={picked !== null}
-                        onChange={e => setTypedInput(e.target.value)}
-                        placeholder="Type the Surah name (e.g. Al-Fil)"
-                        className="flex-1 rounded-xl border-2 border-[#4F46E5] bg-white px-4 py-3.5 text-base font-bold text-[#101828] focus:outline-none disabled:bg-[#F2F4F7]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={picked !== null || !typedInput.trim()}
-                        className="btn-slide rounded-xl bg-[#4F46E5] px-6 py-3.5 text-sm font-extrabold text-white disabled:opacity-50"
-                      >
-                        {picked !== null ? 'Locked' : 'Lock Answer'}
-                      </button>
-                    </form>
+                    (() => {
+                      const qNorm = normalizeTypedAnswer(typedInput)
+                      const rawTrim = typedInput.trim()
+                      const showSuggestions =
+                        picked === null && (qNorm.length >= 2 || /^\d+$/.test(rawTrim))
+                      const suggestions = showSuggestions
+                        ? SURAHS.filter(item => {
+                            if (/^\d+$/.test(rawTrim)) {
+                              return String(item.number).startsWith(rawTrim)
+                            }
+                            return (
+                              normalizeTypedAnswer(item.name).includes(qNorm) ||
+                              normalizeTypedAnswer(item.english).includes(qNorm) ||
+                              String(item.number) === qNorm
+                            )
+                          }).slice(0, 5)
+                        : []
+                      return (
+                        <div className="mx-auto w-full max-w-xl space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3.5 py-2 text-[11px] text-[#312E81]">
+                            <span className="font-semibold">
+                              Type the Surah name (e.g. <strong>Al-Fil</strong> or <strong>Fil</strong>), meaning (<strong>The Elephant</strong>), or number (<strong>105</strong>).
+                            </span>
+                            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#4F46E5] border border-[#C7D2FE]">
+                              Spelling-flexible
+                            </span>
+                          </div>
+                          <form
+                            onSubmit={handleTypedSubmit}
+                            className="flex w-full flex-col gap-2.5 sm:flex-row"
+                          >
+                            <input
+                              value={typedInput}
+                              disabled={picked !== null}
+                              onChange={e => setTypedInput(e.target.value)}
+                              autoComplete="off"
+                              placeholder="Start typing Surah name, meaning, or #"
+                              className="flex-1 rounded-xl border-2 border-[#4F46E5] bg-white px-4 py-3.5 text-base font-bold text-[#101828] focus:outline-none disabled:bg-[#F2F4F7]"
+                            />
+                            <button
+                              type="submit"
+                              disabled={picked !== null || !typedInput.trim()}
+                              className="btn-slide rounded-xl bg-[#4F46E5] px-6 py-3.5 text-sm font-extrabold text-white disabled:opacity-50"
+                            >
+                              {picked !== null ? 'Locked' : 'Lock Answer'}
+                            </button>
+                          </form>
+                          {suggestions.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-bold tracking-wider text-[#667085] uppercase mr-1">
+                                Tap to fill:
+                              </span>
+                              {suggestions.map(item => (
+                                <button
+                                  key={item.number}
+                                  type="button"
+                                  onClick={() => setTypedInput(item.name)}
+                                  className="rounded-lg border border-[#C7D2FE] bg-white px-2.5 py-1 text-xs font-bold text-[#101828] transition-colors hover:border-[#4F46E5] hover:bg-[#EEF2FF]"
+                                >
+                                  {item.name}
+                                  <span className="ml-1 font-medium text-[#667085]">
+                                    · {item.english} (#{item.number})
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })()
                   )
                 ) : (
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -2105,13 +2296,36 @@ function PlayRoomInner() {
                     ))}
                   </div>
 
+                  {view.settings.autoAdvance !== false && autoCountdown !== null && (
+                    <span className="inline-flex items-center rounded-full border border-[#BFDBFE] bg-[#EEF4FF] px-3 py-1 text-[11px] font-extrabold text-[#196CFF] tabular-nums">
+                      {autoPaused
+                        ? 'Auto-advance paused'
+                        : `${
+                            view.q + 1 >= view.total
+                              ? 'Winners'
+                              : view.settings.showLeaderboard
+                                ? 'Leaderboard'
+                                : 'Next question'
+                          } in ${autoCountdown}s`}
+                    </span>
+                  )}
+
                   {session.host && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      {view.settings.autoAdvance !== false && (
+                        <button
+                          type="button"
+                          onClick={() => setAutoPaused(p => !p)}
+                          className="rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] px-3 py-2 text-xs font-bold text-[#196CFF]"
+                        >
+                          {autoPaused ? 'Resume' : 'Pause'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy}
                         onClick={handlePrev}
-                        className="rounded-xl border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#101828]"
+                        className="rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:px-4"
                       >
                         ← Prev
                       </button>
@@ -2155,27 +2369,43 @@ function PlayRoomInner() {
                     </h1>
                   </div>
 
-                  {session.host && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handlePrev}
-                        className="rounded-xl border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#101828] sm:text-sm"
-                      >
-                        ← Prev
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handleNext}
-                        className="btn-slide flex items-center gap-1.5 rounded-xl bg-[#196CFF] px-5 py-2 text-xs font-extrabold text-white sm:text-sm"
-                      >
-                        <span>Next Question</span>
-                        <span aria-hidden="true" className="btn-arrow">→</span>
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    {view.settings.autoAdvance !== false && autoCountdown !== null && (
+                      <span className="inline-flex items-center rounded-full border border-[#BFDBFE] bg-[#EEF4FF] px-3 py-1.5 text-[11px] font-extrabold text-[#196CFF] tabular-nums">
+                        {autoPaused ? 'Paused' : `Next question in ${autoCountdown}s`}
+                      </span>
+                    )}
+                    {session.host && (
+                      <>
+                        {view.settings.autoAdvance !== false && (
+                          <button
+                            type="button"
+                            onClick={() => setAutoPaused(p => !p)}
+                            className="rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] px-3 py-2 text-xs font-bold text-[#196CFF]"
+                          >
+                            {autoPaused ? 'Resume' : 'Pause'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handlePrev}
+                          className="rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:px-4 sm:text-sm"
+                        >
+                          ← Prev
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleNext}
+                          className="btn-slide flex items-center gap-1.5 rounded-xl bg-[#196CFF] px-4 py-2 text-xs font-extrabold text-white sm:px-5 sm:text-sm"
+                        >
+                          <span>Next Question</span>
+                          <span aria-hidden="true" className="btn-arrow">→</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <MentimeterLeaderboard

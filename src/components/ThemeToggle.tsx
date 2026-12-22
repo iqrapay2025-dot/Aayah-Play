@@ -34,7 +34,7 @@ export function ThemeToggle() {
       aria-label={label}
       title={label}
       aria-pressed={dark}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#101828] transition-colors hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF]"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#101828] transition-colors hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] min-[380px]:h-9 min-[380px]:w-9"
     >
       <FlatClueIcon clue={mounted && dark ? 'sun' : 'moon'} className="h-4.5 w-4.5" />
     </button>

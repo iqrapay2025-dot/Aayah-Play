@@ -55,11 +55,11 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-1.5 px-3 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
           {/* Lowercase aayahplay wordmark */}
           <Link
             href="/"
-            className="inline-flex shrink-0 items-baseline rounded-md text-[22px] font-extrabold tracking-[-0.045em] text-[#101828] transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] focus-visible:ring-offset-2 sm:text-[24px]"
+            className="inline-flex shrink-0 items-baseline rounded-md text-[19px] font-extrabold tracking-[-0.045em] text-[#101828] transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] focus-visible:ring-offset-2 min-[380px]:text-[22px] sm:text-[24px]"
           >
             <span>aayah</span>
             <span className="text-[#196CFF]">play</span>
@@ -97,25 +97,25 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
               </Link>
             </nav>
           ) : (
-            <div className="flex items-center gap-1.5 rounded-full border border-[#D0D5DD] bg-[#FAF9F6] px-2.5 py-1 sm:gap-2 sm:px-4 sm:py-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#0F9D7A]" />
-              <span className="text-xs font-extrabold tracking-wider text-[#101828] tabular-nums sm:text-sm">
+            <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-[#D0D5DD] bg-[#FAF9F6] px-2 py-1 sm:gap-2 sm:px-4 sm:py-1.5">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#0F9D7A]" />
+              <span className="truncate text-[11px] font-extrabold tracking-wider text-[#101828] tabular-nums min-[380px]:text-xs sm:text-sm">
                 {roomCode ? formatRoomCode(roomCode) : '------'}
               </span>
-              <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#196CFF] uppercase sm:px-2">
+              <span className="hidden rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#196CFF] uppercase min-[380px]:inline sm:px-2">
                 {isHost ? 'Host' : 'Player'}
               </span>
             </div>
           )}
 
           {/* Right Actions + Theme Toggle + MOBILE-ONLY Hamburger (md:hidden) */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <ThemeToggle />
             {!inRoom ? (
               <>
                 <Link
                   href="/join"
-                  className="btn-slide rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-semibold whitespace-nowrap text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] md:px-3.5 lg:px-4 lg:text-sm"
+                  className="btn-slide rounded-lg border border-[#D0D5DD] bg-white px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] min-[380px]:px-3 min-[380px]:py-2 md:px-3.5 lg:px-4 lg:text-sm"
                 >
                   Join
                 </Link>
@@ -130,7 +130,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
               <button
                 type="button"
                 onClick={onLeave}
-                className="btn-slide rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[#101828] hover:border-[#FF5A5F] hover:bg-[#FFF1F1] hover:text-[#D92D20] sm:px-4 sm:py-2 sm:text-sm"
+                className="btn-slide rounded-lg border border-[#D0D5DD] bg-white px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-[#101828] hover:border-[#FF5A5F] hover:bg-[#FFF1F1] hover:text-[#D92D20] sm:px-4 sm:py-2 sm:text-sm"
               >
                 Leave
               </button>
@@ -143,7 +143,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
               aria-controls="mobile-site-drawer"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#101828] transition-colors hover:border-[#196CFF] hover:bg-[#EEF4FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] md:hidden"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#101828] transition-colors hover:border-[#196CFF] hover:bg-[#EEF4FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] min-[380px]:h-9 min-[380px]:w-9 md:hidden"
             >
               <span className="relative flex h-3.5 w-4 flex-col justify-between" aria-hidden="true">
                 <span

@@ -14,6 +14,9 @@ export type QuizType =
   | 'odd-one-out'
   | 'verse-count'
   | 'type-answer'
+  | 'general'
+  | 'hadith'
+  | 'sahabah'
 
 export const QUIZ_TYPE_LABELS: Record<QuizType, string> = {
   'multi-icon': 'Multi-Icon Combo',
@@ -27,6 +30,9 @@ export const QUIZ_TYPE_LABELS: Record<QuizType, string> = {
   'odd-one-out': 'Odd One Out',
   'verse-count': 'Count & Meaning',
   'type-answer': 'Type Answer',
+  general: 'General Quiz',
+  hadith: 'Hadith & Evidence',
+  sahabah: 'Sahabah Studies',
 }
 
 export type SurahMeta = {
@@ -63,7 +69,61 @@ export function normalizeTypedAnswer(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/^(surah|surat|sura)\s+/i, '')
     .replace(/^(al|an|as|at|ar|az|ash|adh)[-\s]+/i, '')
+    .replace(/^the\s+/i, '')
     .replace(/[^a-z0-9]/g, '')
+}
+
+function phoneticNormalize(value: string): string {
+  return normalizeTypedAnswer(value)
+    .replace(/ph/g, 'f')
+    .replace(/dh/g, 'z')
+    .replace(/th/g, 's')
+    .replace(/q/g, 'k')
+    .replace(/([aeiou])\1+/g, '$1')
+    .replace(/(.)\1+/g, '$1')
+    .replace(/h$/, '')
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length
+  const n = b.length
+  if (m === 0) return n
+  if (n === 0) return m
+  let prev = Array.from({ length: n + 1 }, (_, i) => i)
+  let curr = new Array<number>(n + 1)
+  for (let i = 1; i <= m; i += 1) {
+    curr[0] = i
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+    }
+    ;[prev, curr] = [curr, prev]
+  }
+  return prev[n]
+}
+
+export function isTypedAnswerMatch(input: string, candidates: string[]): boolean {
+  const normIn = normalizeTypedAnswer(input)
+  if (!normIn) return false
+  const phonIn = phoneticNormalize(input)
+  const isNumeric = /^\d+$/.test(normIn)
+
+  for (const raw of candidates) {
+    const normCand = normalizeTypedAnswer(raw)
+    if (!normCand) continue
+    if (normIn === normCand) return true
+    if (isNumeric) continue
+
+    const phonCand = phoneticNormalize(raw)
+    if (phonIn && phonCand && phonIn === phonCand) return true
+
+    const maxDist = normCand.length >= 8 ? 2 : normCand.length >= 4 ? 1 : 0
+    if (maxDist > 0) {
+      if (levenshtein(normIn, normCand) <= maxDist) return true
+      if (phonIn && phonCand && levenshtein(phonIn, phonCand) <= maxDist) return true
+    }
+  }
+  return false
 }
 
 export const CLUE_ICONS: string[] = [
@@ -198,10 +258,20 @@ export type GeneratorCategory =
   | 'prophets'
   | 'makki'
   | 'madani'
+  | 'general-all'
+  | 'general-math'
+  | 'general-english'
+  | 'general-affairs'
+  | 'hadith-all'
+  | 'hadith-character'
+  | 'hadith-worship'
+  | 'sahabah-all'
+  | 'sahabah-caliphs'
+  | 'sahabah-heroes'
 
 export type GeneratorMode = 'mixed' | QuizType
 
-export const ALL_QUIZ_TYPES: QuizType[] = [
+export const QURAN_QUIZ_TYPES: QuizType[] = [
   'multi-icon',
   'ayah-clue',
   'audio-guess',
@@ -214,6 +284,8 @@ export const ALL_QUIZ_TYPES: QuizType[] = [
   'verse-count',
   'type-answer',
 ]
+
+export const ALL_QUIZ_TYPES: QuizType[] = [...QURAN_QUIZ_TYPES, 'general', 'hadith', 'sahabah']
 
 export function getGlobalAyahNumber(surahNumber: number, ayahNumber: number): number {
   let offset = 0
@@ -485,7 +557,7 @@ function buildQuestionForMode(
       clue: 'headphones',
       prompt: 'Listen to the recitation — which Surah is it?',
       hint: picked.hint,
-      audioUrl: `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${globalNum}.mp3`,
+      audioUrl: `https://cdn.islamic.network/quran/audio/64/ar.alafasy/${globalNum}.mp3`,
       options,
       answer: options.indexOf(picked.surahName),
       explanation: `${picked.arabic} — "${picked.translation}" (${picked.surahNumber}:${picked.ayahNumber}, ${target?.revelation ?? ''}).`,
@@ -685,6 +757,7 @@ function buildQuestionForMode(
         picked.surahName,
         picked.surahName.replace(/-/g, ' '),
         bareName,
+        String(picked.surahNumber),
         ...(target ? [target.english] : []),
       ])
     )
@@ -693,7 +766,7 @@ function buildQuestionForMode(
       type: 'type-answer',
       clue: picked.clues.join(' '),
       clues: [...picked.clues],
-      prompt: 'Type the Surah name that matches these clues:',
+      prompt: 'Type the Surah name, English meaning, or number:',
       hint: picked.hint,
       options: [picked.surahName],
       acceptedAnswers: accepted,
@@ -779,7 +852,7 @@ export function generateQuestions({
 
   for (let i = 0; i < safeCount; i += 1) {
     const primaryMode: QuizType =
-      mode === 'mixed' ? ALL_QUIZ_TYPES[i % ALL_QUIZ_TYPES.length] : mode
+      mode === 'mixed' ? QURAN_QUIZ_TYPES[i % QURAN_QUIZ_TYPES.length] : mode
 
     let picked: QuizQuestion | null = null
     // Try primary mode a few times to get a strictly unique key within this deck

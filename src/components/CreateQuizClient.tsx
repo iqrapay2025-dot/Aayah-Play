@@ -39,7 +39,10 @@ const MODE_TILES: {
   { mode: 'order-number', icon: 'compass', label: 'Surah Order', hint: 'Mushaf number sequence', accent: '#101828', tint: '#F4F1EA' },
   { mode: 'odd-one-out', icon: 'scale', label: 'Odd One Out', hint: 'Spot the outlier', accent: '#FF5A5F', tint: '#FFE4DE' },
   { mode: 'verse-count', icon: 'hourglass', label: 'Count & Meaning', hint: 'Verses & English name', accent: '#F5A623', tint: '#FEF3C7' },
-  { mode: 'type-answer', icon: 'pen', label: 'Type Answer', hint: 'Type the Surah name', accent: '#4F46E5', tint: '#EEF2FF' },
+  { mode: 'type-answer', icon: 'pen', label: 'Type Answer', hint: 'Name, meaning or #', accent: '#4F46E5', tint: '#EEF2FF' },
+  { mode: 'hadith', icon: 'scroll', label: 'Hadith & Evidence', hint: 'Bukhari & Muslim', accent: '#0F9D7A', tint: '#D1FAE5' },
+  { mode: 'sahabah', icon: 'shield', label: 'Sahabah Studies', hint: 'Companions (RA)', accent: '#196CFF', tint: '#EEF4FF' },
+  { mode: 'general', icon: 'compass', label: 'General Quiz', hint: 'Math, English & 2026', accent: '#F5A623', tint: '#FEF3C7' },
 ]
 
 type PreviewSample = {
@@ -88,7 +91,7 @@ const MODE_SAMPLES: Record<GeneratorMode, PreviewSample> = {
   'audio-guess': {
     icon: 'headphones',
     prompt: 'Listen to the recitation — which Surah is it?',
-    audioUrl: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3',
+    audioUrl: 'https://cdn.islamic.network/quran/audio/64/ar.alafasy/1.mp3',
     hint: 'Opening verse of the Quran',
     options: ['Al-Fatihah', 'Al-Ikhlas', 'Al-Falaq', 'An-Nas'],
     answer: 0,
@@ -152,9 +155,35 @@ const MODE_SAMPLES: Record<GeneratorMode, PreviewSample> = {
   },
   'type-answer': {
     clues: ['spider', 'mountain'],
-    prompt: 'Type the Surah name that matches these clues:',
-    hint: 'The frailest of houses',
+    prompt: 'Type the Surah name, English meaning, or number:',
+    hint: 'Spelling-flexible · autocomplete hints while typing',
     options: ['Al-Ankabut'],
+    answer: 0,
+  },
+  hadith: {
+    icon: 'scroll',
+    prompt: 'According to the famous opening Hadith, "Actions are judged by ___."',
+    hint: 'Evidence: Sahih al-Bukhari #1 & Sahih Muslim #1907',
+    options: ['Intentions', 'Wealth', 'Strength', 'Status'],
+    answer: 0,
+  },
+  sahabah: {
+    icon: 'shield',
+    prompt: 'Which Companion earned the title "As-Siddiq" (The Truthful) and became the first Caliph?',
+    hint: 'Closest companion during the Hijrah',
+    options: ['Abu Bakr (RA)', 'Umar ibn al-Khattab (RA)', 'Bilal ibn Rabah (RA)', 'Zayd ibn Thabit (RA)'],
+    answer: 0,
+  },
+  general: {
+    icon: 'compass',
+    prompt: 'Which three countries are co-hosting the 2026 FIFA World Cup?',
+    hint: 'Mixes Simple Math, English & 2026 Current Affairs',
+    options: [
+      'USA, Canada & Mexico',
+      'Spain, Portugal & Morocco',
+      'Germany, France & Italy',
+      'Brazil, Argentina & Chile',
+    ],
     answer: 0,
   },
 }
@@ -167,6 +196,25 @@ const CATEGORIES: { value: GeneratorCategory; label: string; desc: string }[] = 
   { value: 'prophets', label: 'Prophets', desc: 'Stories & lives' },
   { value: 'makki', label: 'Makki Surahs', desc: 'Revealed in Makkah' },
   { value: 'madani', label: 'Madani Surahs', desc: 'Revealed in Madinah' },
+]
+
+const HADITH_CATEGORIES: { value: GeneratorCategory; label: string; desc: string }[] = [
+  { value: 'hadith-all', label: 'All Sahih Hadith', desc: 'Bukhari & Muslim' },
+  { value: 'hadith-character', label: 'Character & Manners', desc: 'Adab, family & speech' },
+  { value: 'hadith-worship', label: 'Faith & Worship', desc: 'Pillars, prayer & hearts' },
+]
+
+const SAHABAH_CATEGORIES: { value: GeneratorCategory; label: string; desc: string }[] = [
+  { value: 'sahabah-all', label: 'All Companions', desc: 'Men & women of Seerah' },
+  { value: 'sahabah-caliphs', label: 'Rightly Guided Caliphs', desc: 'Abu Bakr to Ali (RA)' },
+  { value: 'sahabah-heroes', label: 'Scholars & Pioneers', desc: 'First believers & heroes' },
+]
+
+const GENERAL_CATEGORIES: { value: GeneratorCategory; label: string; desc: string }[] = [
+  { value: 'general-all', label: 'All General Topics', desc: 'Math, English & 2026' },
+  { value: 'general-math', label: 'Simple Math', desc: 'Mental arithmetic & %' },
+  { value: 'general-english', label: 'English', desc: 'Grammar, vocab & idioms' },
+  { value: 'general-affairs', label: 'Current Affairs (2026)', desc: 'Yearly world events' },
 ]
 
 export function CreateQuizClient() {
@@ -186,9 +234,34 @@ export function CreateQuizClient() {
   const [launching, setLaunching] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const categoryList =
+    mode === 'general'
+      ? GENERAL_CATEGORIES
+      : mode === 'hadith'
+        ? HADITH_CATEGORIES
+        : mode === 'sahabah'
+          ? SAHABAH_CATEGORIES
+          : CATEGORIES
   const activeMode = MODE_TILES.find(t => t.mode === mode) ?? MODE_TILES[0]
-  const activeCategory = CATEGORIES.find(c => c.value === category) ?? CATEGORIES[0]
+  const activeCategory = categoryList.find(c => c.value === category) ?? categoryList[0]
   const activeSample = MODE_SAMPLES[mode]
+
+  const selectMode = (nextMode: GeneratorMode) => {
+    setMode(nextMode)
+    if (nextMode === 'general') {
+      if (!category.startsWith('general-')) setCategory('general-all')
+    } else if (nextMode === 'hadith') {
+      if (!category.startsWith('hadith-')) setCategory('hadith-all')
+    } else if (nextMode === 'sahabah') {
+      if (!category.startsWith('sahabah-')) setCategory('sahabah-all')
+    } else if (
+      category.startsWith('general-') ||
+      category.startsWith('hadith-') ||
+      category.startsWith('sahabah-')
+    ) {
+      setCategory('all')
+    }
+  }
 
   const startGame = async () => {
     if (launching) return
@@ -319,7 +392,7 @@ export function CreateQuizClient() {
                 <button
                   key={tile.mode}
                   type="button"
-                  onClick={() => setMode(tile.mode)}
+                  onClick={() => selectMode(tile.mode)}
                   aria-pressed={selected}
                   className={`relative flex aspect-square flex-col items-center justify-center rounded-2xl border-2 p-3 text-center transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] ${
                     selected
@@ -448,7 +521,7 @@ export function CreateQuizClient() {
                     </span>
                   </div>
                   <p className="text-center text-[11px] font-semibold text-[#667085]">
-                    Typo-tolerant matching — accepts Al-Ankabut, Al Ankabut, or Ankabut.
+                    Spelling-flexible — accepts name (Al-Ankabut / Ankabut), meaning (The Spider), or number (29) with live suggestions.
                   </p>
                 </div>
               ) : (
@@ -496,7 +569,13 @@ export function CreateQuizClient() {
                   Rotates across all 11 verified formats every round — zero repeats in a match
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  {MODE_TILES.slice(1).map(tile => (
+                  {MODE_TILES.filter(
+                    t =>
+                      t.mode !== 'mixed' &&
+                      t.mode !== 'general' &&
+                      t.mode !== 'hadith' &&
+                      t.mode !== 'sahabah'
+                  ).map(tile => (
                     <span
                       key={tile.mode}
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-white px-2.5 py-1 text-[10px] font-bold text-[#344054]"
@@ -527,8 +606,8 @@ export function CreateQuizClient() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-            {CATEGORIES.map(cat => {
+          <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+            {categoryList.map(cat => {
               const selected = category === cat.value
               return (
                 <button

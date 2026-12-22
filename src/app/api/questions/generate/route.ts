@@ -1,4 +1,16 @@
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
+import {
+  CURRENT_AFFAIRS_YEAR,
+  GeneralTopic,
+  fetchLiveGeneralQuestions,
+  generateGeneralQuestions,
+} from '@/lib/game/general-questions'
+import {
+  HadithTopic,
+  SahabahTopic,
+  generateHadithQuestions,
+  generateSahabahQuestions,
+} from '@/lib/game/islamic-studies'
 import { fetchVerifiedLiveAyahs } from '@/lib/game/quran-api'
 import { checkRateLimit, isBodyTooLarge } from '@/lib/game/ratelimit'
 import {
@@ -20,6 +32,16 @@ const VALID_CATEGORIES = new Set<GeneratorCategory>([
   'prophets',
   'makki',
   'madani',
+  'general-all',
+  'general-math',
+  'general-english',
+  'general-affairs',
+  'hadith-all',
+  'hadith-character',
+  'hadith-worship',
+  'sahabah-all',
+  'sahabah-caliphs',
+  'sahabah-heroes',
 ])
 const VALID_MODES = new Set<GeneratorMode>(['mixed', ...ALL_QUIZ_TYPES])
 
@@ -82,6 +104,99 @@ async function handleGenerate(
   const count = Number.isFinite(rawCount) ? Math.max(1, Math.min(50, Math.floor(rawCount))) : 10
   const category: GeneratorCategory = VALID_CATEGORIES.has(rawCategory) ? rawCategory : 'all'
   const mode: GeneratorMode = VALID_MODES.has(rawMode) ? rawMode : 'mixed'
+
+  if (mode === 'general') {
+    const topic: GeneralTopic =
+      category === 'general-math' ||
+      category === 'general-english' ||
+      category === 'general-affairs'
+        ? category
+        : 'general-all'
+    const liveExtras =
+      topic === 'general-all' || topic === 'general-affairs'
+        ? await fetchLiveGeneralQuestions(Math.min(15, count))
+        : []
+    const questions = generateGeneralQuestions({
+      count,
+      topic,
+      excludeKeys,
+      liveExtras,
+    })
+    const questionKeys = questions
+      .map(q => q.key)
+      .filter((k): k is string => typeof k === 'string' && k.length > 0)
+
+    captureServerEvent('deck_generated', 'generator', {
+      count,
+      category: topic,
+      mode,
+      year: CURRENT_AFFAIRS_YEAR,
+      excluded_count: excludeKeys.length,
+    })
+
+    return Response.json({
+      totalSurahs: SURAHS.length,
+      totalModes: ALL_QUIZ_TYPES.length,
+      totalCombinations: 12000,
+      category: topic,
+      mode,
+      year: CURRENT_AFFAIRS_YEAR,
+      questionKeys,
+      questions,
+    })
+  }
+
+  if (mode === 'hadith') {
+    const topic: HadithTopic =
+      category === 'hadith-character' || category === 'hadith-worship'
+        ? category
+        : 'hadith-all'
+    const questions = generateHadithQuestions({ count, topic, excludeKeys })
+    const questionKeys = questions
+      .map(q => q.key)
+      .filter((k): k is string => typeof k === 'string' && k.length > 0)
+    captureServerEvent('deck_generated', 'generator', {
+      count,
+      category: topic,
+      mode,
+      excluded_count: excludeKeys.length,
+    })
+    return Response.json({
+      totalSurahs: SURAHS.length,
+      totalModes: ALL_QUIZ_TYPES.length,
+      totalCombinations: 12000,
+      category: topic,
+      mode,
+      questionKeys,
+      questions,
+    })
+  }
+
+  if (mode === 'sahabah') {
+    const topic: SahabahTopic =
+      category === 'sahabah-caliphs' || category === 'sahabah-heroes'
+        ? category
+        : 'sahabah-all'
+    const questions = generateSahabahQuestions({ count, topic, excludeKeys })
+    const questionKeys = questions
+      .map(q => q.key)
+      .filter((k): k is string => typeof k === 'string' && k.length > 0)
+    captureServerEvent('deck_generated', 'generator', {
+      count,
+      category: topic,
+      mode,
+      excluded_count: excludeKeys.length,
+    })
+    return Response.json({
+      totalSurahs: SURAHS.length,
+      totalModes: ALL_QUIZ_TYPES.length,
+      totalCombinations: 12000,
+      category: topic,
+      mode,
+      questionKeys,
+      questions,
+    })
+  }
 
   const sourceList = await loadExternalSurahsIfRequested(source)
   const needsLiveAyahs =

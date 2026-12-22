@@ -211,7 +211,7 @@ export function HomeClient() {
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
             {/* Left Copy Column */}
             <div className="lg:col-span-6">
-              <h1 className="text-[2.35rem] leading-[1.06] font-extrabold tracking-[-0.04em] text-[#101828] sm:text-[3.4rem] lg:text-[3.75rem]">
+              <h1 className="text-[1.95rem] leading-[1.06] font-extrabold tracking-[-0.04em] text-[#101828] min-[380px]:text-[2.3rem] sm:text-[3.4rem] lg:text-[3.75rem]">
                 Listen, learn, and play.{' '}
                 <span className="text-[#196CFF]">Together.</span>
               </h1>

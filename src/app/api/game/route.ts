@@ -14,8 +14,8 @@ import {
   QuizQuestion,
   QuizType,
   generateQuestions,
+  isTypedAnswerMatch,
   lookupSurahContext,
-  normalizeTypedAnswer,
 } from '@/lib/game/surahs'
 import { PresenterThemeId, isValidTheme } from '@/lib/game/themes'
 
@@ -34,6 +34,8 @@ export type RoomSettings = {
   allowLateJoin: boolean
   theme: PresenterThemeId
   hideResults: boolean
+  autoAdvance: boolean
+  leaderboardSeconds: 10 | 15
 }
 
 export type ReactionItem = {
@@ -50,6 +52,8 @@ type Room = {
   phase: Phase
   at: number
   revealAt: number
+  leaderboardAt?: number
+  graceEndsAt?: number
   extraSeconds?: number
   usedKeys?: string[]
   answeredQs?: number[]
@@ -59,6 +63,8 @@ type Room = {
 
 const TTL = 7200
 const COUNTDOWN_MS = 3000
+const REVEAL_AUTO_SEC = 6
+const GRACE_SECONDS = 10
 const ROOM_CACHE_TTL_MS = 1000
 const MAX_CACHE_ENTRIES = 200
 
@@ -108,6 +114,8 @@ const DEFAULT_SETTINGS: RoomSettings = {
   allowLateJoin: true,
   theme: 'alabaster',
   hideResults: false,
+  autoAdvance: true,
+  leaderboardSeconds: 10,
 }
 
 const VALID_AVATARS = new Set([
@@ -203,6 +211,8 @@ const getRoomSettings = (room: Room): RoomSettings => ({
   allowLateJoin: room.settings?.allowLateJoin !== false,
   theme: isValidTheme(room.settings?.theme) ? room.settings.theme : 'alabaster',
   hideResults: room.settings?.hideResults === true,
+  autoAdvance: room.settings?.autoAdvance !== false,
+  leaderboardSeconds: room.settings?.leaderboardSeconds === 15 ? 15 : 10,
 })
 
 const getRoomQuestions = (room: Room): QuizQuestion[] => {
@@ -228,9 +238,11 @@ function computeTiming(
   questionStartAt: number
   totalSeconds: number
   timeLeft: number
+  graceActive: boolean
 } {
   const q = roomQuestions[room.q]
   const totalSeconds = settings.seconds + Math.max(0, room.extraSeconds ?? 0)
+  const hasGrace = Boolean(room.graceEndsAt && room.graceEndsAt > 0)
 
   if (room.phase === 'countdown' && q) {
     const countdownEnd = room.at + COUNTDOWN_MS
@@ -241,16 +253,19 @@ function computeTiming(
         questionStartAt: countdownEnd,
         totalSeconds,
         timeLeft: totalSeconds,
+        graceActive: false,
       }
     }
     const qEnd = countdownEnd + totalSeconds * 1000
-    if (now >= qEnd) {
+    const effectiveEnd = hasGrace ? Math.min(qEnd, room.graceEndsAt!) : qEnd
+    if (now >= effectiveEnd) {
       return {
         effectivePhase: 'reveal',
         countdownLeft: 0,
         questionStartAt: countdownEnd,
         totalSeconds,
         timeLeft: 0,
+        graceActive: false,
       }
     }
     return {
@@ -258,19 +273,22 @@ function computeTiming(
       countdownLeft: 0,
       questionStartAt: countdownEnd,
       totalSeconds,
-      timeLeft: Math.max(0, Math.ceil((qEnd - now) / 1000)),
+      timeLeft: Math.max(0, Math.ceil((effectiveEnd - now) / 1000)),
+      graceActive: hasGrace && effectiveEnd < qEnd,
     }
   }
 
   if (room.phase === 'question' && q) {
     const qEnd = room.at + totalSeconds * 1000
-    if (now >= qEnd) {
+    const effectiveEnd = hasGrace ? Math.min(qEnd, room.graceEndsAt!) : qEnd
+    if (now >= effectiveEnd) {
       return {
         effectivePhase: 'reveal',
         countdownLeft: 0,
         questionStartAt: room.at,
         totalSeconds,
         timeLeft: 0,
+        graceActive: false,
       }
     }
     return {
@@ -278,7 +296,8 @@ function computeTiming(
       countdownLeft: 0,
       questionStartAt: room.at,
       totalSeconds,
-      timeLeft: Math.max(0, Math.ceil((qEnd - now) / 1000)),
+      timeLeft: Math.max(0, Math.ceil((effectiveEnd - now) / 1000)),
+      graceActive: hasGrace && effectiveEnd < qEnd,
     }
   }
 
@@ -288,6 +307,7 @@ function computeTiming(
     questionStartAt: room.at,
     totalSeconds,
     timeLeft: 0,
+    graceActive: false,
   }
 }
 
@@ -371,6 +391,14 @@ function sanitizeSettings(input: unknown, fallback: RoomSettings = DEFAULT_SETTI
     theme: isValidTheme(obj.theme) ? obj.theme : fallback.theme,
     hideResults:
       typeof obj.hideResults === 'boolean' ? obj.hideResults : fallback.hideResults,
+    autoAdvance:
+      typeof obj.autoAdvance === 'boolean' ? obj.autoAdvance : fallback.autoAdvance,
+    leaderboardSeconds:
+      Number(obj.leaderboardSeconds) === 15
+        ? 15
+        : Number(obj.leaderboardSeconds) === 10
+          ? 10
+          : fallback.leaderboardSeconds,
   }
 }
 
@@ -717,6 +745,24 @@ export async function GET(req: Request) {
       ? q.explanation || lookupSurahContext(q.options[q.answer] ?? '')?.summary || null
       : null
 
+  const autoNextIn =
+    settings.autoAdvance && timing.effectivePhase === 'reveal'
+      ? Math.max(
+          0,
+          Math.ceil(((room.revealAt || now) + REVEAL_AUTO_SEC * 1000 - now) / 1000)
+        )
+      : settings.autoAdvance && timing.effectivePhase === 'leaderboard'
+        ? Math.max(
+            0,
+            Math.ceil(
+              ((room.leaderboardAt || room.revealAt || now) +
+                settings.leaderboardSeconds * 1000 -
+                now) /
+                1000
+            )
+          )
+        : null
+
   return Response.json({
     title: room.title ?? 'Surah Emoji Classics',
     q: room.q,
@@ -726,9 +772,12 @@ export async function GET(req: Request) {
     countdownLeft: timing.effectivePhase === 'countdown' ? timing.countdownLeft : 0,
     roundSeconds: timing.totalSeconds,
     extraSeconds: Math.max(0, room.extraSeconds ?? 0),
+    graceActive: timing.graceActive,
+    autoNextIn,
     answered,
     settings,
     reactions,
+    nextAudioUrl: roomQuestions[room.q + 1]?.audioUrl ?? null,
     question: q
       ? {
           type: q.type ?? null,
@@ -932,7 +981,7 @@ export async function POST(req: Request) {
       return bad('Timer can only be extended during a question')
     }
     const nextExtra = Math.min(30, Math.max(0, room.extraSeconds ?? 0) + 10)
-    await r.set(k, { ...room, extraSeconds: nextExtra }, { ex: TTL })
+    await r.set(k, { ...room, extraSeconds: nextExtra, graceEndsAt: 0 }, { ex: TTL })
     invalidateRoomCache(code)
     return Response.json({ ok: true, extraSeconds: nextExtra })
   }
@@ -952,7 +1001,7 @@ export async function POST(req: Request) {
     await r.del(`${k}:a${room.q}`, `${k}:pts${room.q}`, `${k}:times${room.q}`, `${k}:typed${room.q}`)
     await r.set(
       k,
-      { ...room, phase: 'countdown', at: now, revealAt: 0, extraSeconds: 0 },
+      { ...room, phase: 'countdown', at: now, revealAt: 0, leaderboardAt: 0, graceEndsAt: 0, extraSeconds: 0 },
       { ex: TTL }
     )
     invalidateRoomCache(code)
@@ -1019,6 +1068,8 @@ export async function POST(req: Request) {
         phase: 'lobby',
         at: 0,
         revealAt: 0,
+        leaderboardAt: 0,
+        graceEndsAt: 0,
         extraSeconds: 0,
         usedKeys: combinedExclude.slice(-300),
         answeredQs: [],
@@ -1066,7 +1117,7 @@ export async function POST(req: Request) {
       }
       await r.set(
         k,
-        { ...room, q: 0, phase: 'countdown', at: now, revealAt: 0, extraSeconds: 0 },
+        { ...room, q: 0, phase: 'countdown', at: now, revealAt: 0, leaderboardAt: 0, graceEndsAt: 0, extraSeconds: 0 },
         { ex: TTL }
       )
       captureServerEvent('game_started', room.host, {
@@ -1155,6 +1206,8 @@ export async function POST(req: Request) {
             phase: 'countdown',
             at: now,
             revealAt: 0,
+            leaderboardAt: 0,
+            graceEndsAt: 0,
             extraSeconds: 0,
           },
           { ex: TTL }
@@ -1163,7 +1216,7 @@ export async function POST(req: Request) {
       }
       await r.set(
         k,
-        { ...room, phase: 'leaderboard', revealAt: room.revealAt || now },
+        { ...room, phase: 'leaderboard', revealAt: room.revealAt || now, leaderboardAt: now },
         { ex: TTL }
       )
       return Response.json({ ok: true })
@@ -1204,6 +1257,8 @@ export async function POST(req: Request) {
           phase: 'countdown',
           at: now,
           revealAt: 0,
+          leaderboardAt: 0,
+          graceEndsAt: 0,
           extraSeconds: 0,
         },
         { ex: TTL }
@@ -1272,7 +1327,12 @@ export async function POST(req: Request) {
     const timing = computeTiming(room, settings, roomQuestions, now)
     if (!q || timing.effectivePhase !== 'question') return bad('Time is up')
     const took = Math.max(0, (now - timing.questionStartAt) / 1000)
-    if (took > timing.totalSeconds) return bad('Time is up')
+    const naturalEnd = timing.questionStartAt + timing.totalSeconds * 1000
+    const effectiveEnd =
+      room.graceEndsAt && room.graceEndsAt > 0
+        ? Math.min(naturalEnd, room.graceEndsAt)
+        : naturalEnd
+    if (now > effectiveEnd) return bad('Time is up')
 
     const playerId = String(b.id ?? '')
     if (!(await r.hexists(`${k}:names`, playerId))) return bad('Join first', 403)
@@ -1284,13 +1344,10 @@ export async function POST(req: Request) {
     if (q.type === 'type-answer') {
       typedText = String(b.textAnswer ?? '').trim().slice(0, 60)
       if (!typedText) return bad('Type your answer first')
-      const normInput = normalizeTypedAnswer(typedText)
       const candidates = q.acceptedAnswers && q.acceptedAnswers.length > 0
         ? q.acceptedAnswers
         : [q.options[q.answer] ?? '']
-      correct = Boolean(
-        normInput && candidates.some(c => normalizeTypedAnswer(c) === normInput)
-      )
+      correct = isTypedAnswerMatch(typedText, candidates)
       choice = correct ? 0 : -1
     } else {
       choice = Number(b.choice)
@@ -1367,6 +1424,24 @@ export async function POST(req: Request) {
           ...room,
           phase: 'reveal',
           revealAt: now,
+          graceEndsAt: 0,
+          usedKeys: nextUsed,
+          answeredQs: nextAnsweredQs,
+        },
+        { ex: TTL }
+      )
+    } else if (
+      totalPlayers >= 2 &&
+      answeredCount / totalPlayers >= 0.8 &&
+      !(room.graceEndsAt && room.graceEndsAt > 0)
+    ) {
+      const naturalEndMs = timing.questionStartAt + timing.totalSeconds * 1000
+      const graceEnd = Math.min(naturalEndMs, now + GRACE_SECONDS * 1000)
+      await r.set(
+        k,
+        {
+          ...room,
+          ...(graceEnd < naturalEndMs - 500 ? { graceEndsAt: graceEnd } : {}),
           usedKeys: nextUsed,
           answeredQs: nextAnsweredQs,
         },

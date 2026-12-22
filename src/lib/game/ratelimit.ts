@@ -55,7 +55,9 @@ export async function checkRateLimit(
     const windowId = Math.floor(Date.now() / (windowSec * 1000))
     const key = `rl:${bucket}:${windowId}`
     const count = await store.hincrby(key, ip, 1)
-    await store.expire(key, windowSec + 5)
+    if (count === 1) {
+      await store.expire(key, windowSec + 5)
+    }
     return {
       allowed: count <= limit,
       remaining: Math.max(0, limit - count),
