@@ -99,7 +99,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(webAppJsonLd).replace(/</g, '\\u003c'),
+          }}
         />
         <PostHogProvider>{children}</PostHogProvider>
         <Analytics />

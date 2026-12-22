@@ -29,8 +29,11 @@ export type MissedQuestionItem = {
 }
 
 function escapeCsvCell(value: string | number | null | undefined): string {
-  const s = String(value ?? '')
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+  let s = String(value ?? '')
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`
+  }
+  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
     return `"${s.replace(/"/g, '""')}"`
   }
   return s

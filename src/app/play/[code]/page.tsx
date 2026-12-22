@@ -189,7 +189,7 @@ function PlayRoomInner() {
     }
   }
 
-  const isRemoteMode = Boolean(remoteParam)
+  const [isRemoteMode, setIsRemoteMode] = useState(Boolean(remoteParam))
 
   useEffect(() => {
     setOrigin(window.location.origin)
@@ -200,6 +200,12 @@ function PlayRoomInner() {
         const nextSession: RoomSession = { host: remoteParam }
         writeSession(rawCode, nextSession)
         setSession(nextSession)
+        setIsRemoteMode(true)
+        try {
+          window.history.replaceState({}, '', `/play/${rawCode}`)
+        } catch {
+          // ignore history errors in restricted contexts
+        }
       } else {
         const saved = readSession(rawCode)
         if (saved) setSession(saved)

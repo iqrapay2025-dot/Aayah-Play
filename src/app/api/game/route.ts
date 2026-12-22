@@ -1,6 +1,12 @@
+import { randomInt, timingSafeEqual } from 'node:crypto'
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
 import { QUESTIONS } from '@/lib/game/questions'
-import { checkRateLimit } from '@/lib/game/ratelimit'
+import {
+  checkRateLimit,
+  isBodyTooLarge,
+  sanitizeAudioUrl,
+  stripControlChars,
+} from '@/lib/game/ratelimit'
 import { TEAMS, TeamId, getActiveTeams } from '@/lib/game/session'
 import { getStore } from '@/lib/game/store'
 import {
@@ -156,6 +162,23 @@ const VALID_REACTIONS = new Map<string, string>([
 ])
 
 const bad = (error: string, status = 400) => Response.json({ error }, { status })
+const HOST_ACTIONS = new Set([
+  'settings',
+  'kick',
+  'extend_timer',
+  'reset_question',
+  'play_again',
+  'end_timer',
+  'next',
+  'prev',
+])
+function isValidHostToken(provided: unknown, expected: string): boolean {
+  if (typeof provided !== 'string' || !provided || !expected) return false
+  const a = Buffer.from(provided, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
 const normalizeCode = (value: unknown) => String(value ?? '').replace(/\D/g, '').slice(0, 6)
 const sanitizeAvatar = (value: unknown) => {
   const id = String(value ?? '').trim().toLowerCase()
@@ -303,8 +326,7 @@ function sanitizeQuestions(input: unknown): QuizQuestion[] | null {
     const arabic = String(obj.arabic ?? '').trim().slice(0, 360) || undefined
     const translation = String(obj.translation ?? '').trim().slice(0, 360) || undefined
     const hint = String(obj.hint ?? '').trim().slice(0, 140) || undefined
-    const rawAudio = String(obj.audioUrl ?? '').trim()
-    const audioUrl = rawAudio.startsWith('https://') ? rawAudio.slice(0, 300) : undefined
+    const audioUrl = sanitizeAudioUrl(obj.audioUrl)
     const key = typeof obj.key === 'string' && obj.key.trim() ? obj.key.trim().slice(0, 64) : undefined
 
     out.push({
@@ -372,7 +394,11 @@ export async function GET(req: Request) {
 
   if (metaOnly) {
     const room = cached ? cached.room : await r.get<Room>(k)
-    if (!room) return bad('Game not found', 404)
+    if (!room) {
+      const rl = await checkRateLimit(req, 'game_get_miss', 40, 60)
+      if (!rl.allowed) return bad('Too many lookups. Please wait briefly.', 429)
+      return bad('Game not found', 404)
+    }
     const settings = getRoomSettings(room)
     const roomQuestions = getRoomQuestions(room)
     const timing = computeTiming(room, settings, roomQuestions, now)
@@ -400,7 +426,11 @@ export async function GET(req: Request) {
   let snapshot = cached
   if (!snapshot) {
     const room = await r.get<Room>(k)
-    if (!room) return bad('Game not found', 404)
+    if (!room) {
+      const rl = await checkRateLimit(req, 'game_get_miss', 40, 60)
+      if (!rl.allowed) return bad('Too many lookups. Please wait briefly.', 429)
+      return bad('Game not found', 404)
+    }
 
     const settings = getRoomSettings(room)
     const roomQuestions = getRoomQuestions(room)
@@ -510,7 +540,7 @@ export async function GET(req: Request) {
 
   const q = roomQuestions[room.q]
   const timing = computeTiming(room, settings, roomQuestions, now)
-  const isHostCaller = Boolean(hostToken && hostToken === room.host)
+  const isHostCaller = isValidHostToken(hostToken, room.host)
 
   const answered = q ? Object.keys(answersMap).length : 0
   const showAnswer = Boolean(
@@ -732,6 +762,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (isBodyTooLarge(req, 120_000)) return bad('Request payload too large', 413)
   const b = await req.json().catch(() => ({}))
   const r = getStore()
 
@@ -739,14 +770,15 @@ export async function POST(req: Request) {
     const rl = await checkRateLimit(req, 'game_create', 20, 600)
     if (!rl.allowed) return bad('Too many rooms created. Please wait briefly.', 429)
 
-    const code = String(Math.floor(100000 + Math.random() * 900000))
+    const code = String(randomInt(100000, 1000000))
     const host = crypto.randomUUID()
     const customQuestions =
       b.questions !== undefined ? sanitizeQuestions(b.questions) : undefined
     if (b.questions !== undefined && !customQuestions) {
       return bad('Invalid questions deck. Each slide needs valid options and an answer.')
     }
-    const title = String(b.title ?? '').trim().slice(0, 80) || 'Surah Emoji Classics'
+    const title =
+      stripControlChars(String(b.title ?? '')).trim().slice(0, 80) || 'Surah Emoji Classics'
     const settings = sanitizeSettings(b.settings, DEFAULT_SETTINGS)
 
     const room: Room = {
@@ -791,8 +823,14 @@ export async function POST(req: Request) {
   const settings = getRoomSettings(room)
   const roomQuestions = getRoomQuestions(room)
 
+  if (HOST_ACTIONS.has(String(b.action ?? ''))) {
+    const rl = await checkRateLimit(req, 'game_host', 120, 60)
+    if (!rl.allowed) return bad('Too many host actions. Please wait briefly.', 429)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
+  }
+
   if (b.action === 'settings') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     const nextSettings = sanitizeSettings(b, settings)
     await r.set(k, { ...room, settings: nextSettings }, { ex: TTL })
     invalidateRoomCache(code)
@@ -817,7 +855,7 @@ export async function POST(req: Request) {
     const rl = await checkRateLimit(req, 'game_join', 60, 600)
     if (!rl.allowed) return bad('Too many join attempts. Please wait briefly.', 429)
 
-    const name = String(b.name ?? '').trim().slice(0, 20)
+    const name = stripControlChars(String(b.name ?? '')).trim().slice(0, 20)
     if (!name) return bad('Enter a name')
     if (room.phase === 'finished') return bad('This game has already finished')
     if (room.phase !== 'lobby' && !settings.allowLateJoin) {
@@ -867,7 +905,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'kick') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     const targetId = String(b.playerId ?? '').trim()
     if (!targetId) return bad('Missing playerId')
     await Promise.all([
@@ -887,7 +925,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'extend_timer') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     const now = Date.now()
     const timing = computeTiming(room, settings, roomQuestions, now)
     if (timing.effectivePhase !== 'question' && timing.effectivePhase !== 'countdown') {
@@ -900,7 +938,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'reset_question') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     if (room.q < 0 || room.q >= roomQuestions.length) return bad('No active question to replay')
     const now = Date.now()
     const ptsMap = (await r.hgetall<Record<string, string>>(`${k}:pts${room.q}`)) ?? {}
@@ -922,7 +960,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'play_again') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     const priorUsedKeys = new Set<string>(room.usedKeys ?? [])
     // Also mark any questions shown in the previous round as used
     for (let i = 0; i < roomQuestions.length; i += 1) {
@@ -971,7 +1009,11 @@ export async function POST(req: Request) {
       k,
       {
         ...room,
-        title: String(b.title ?? room.title ?? 'Mixed · All 114 Surahs').trim().slice(0, 80),
+        title: stripControlChars(
+          String(b.title ?? room.title ?? 'Mixed · All 114 Surahs')
+        )
+          .trim()
+          .slice(0, 80),
         questions: nextQuestions,
         q: -1,
         phase: 'lobby',
@@ -989,7 +1031,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'end_timer') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     if (room.phase === 'question' || room.phase === 'countdown') {
       const qKey = questionKeyOf(roomQuestions[room.q])
       await r.set(
@@ -1009,7 +1051,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'next') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     invalidateRoomCache(code)
     const now = Date.now()
     const timing = computeTiming(room, settings, roomQuestions, now)
@@ -1173,7 +1215,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'prev') {
-    if (b.host !== room.host) return bad('Host only', 403)
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     invalidateRoomCache(code)
     const now = Date.now()
     const timing = computeTiming(room, settings, roomQuestions, now)
@@ -1223,6 +1265,8 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'answer') {
+    const rl = await checkRateLimit(req, 'game_answer', 60, 60)
+    if (!rl.allowed) return bad('Too many answer attempts. Please wait briefly.', 429)
     const q = roomQuestions[room.q]
     const now = Date.now()
     const timing = computeTiming(room, settings, roomQuestions, now)

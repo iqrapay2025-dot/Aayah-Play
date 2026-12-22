@@ -1,6 +1,11 @@
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
 import { QUESTIONS } from '@/lib/game/questions'
-import { checkRateLimit } from '@/lib/game/ratelimit'
+import {
+  checkRateLimit,
+  isBodyTooLarge,
+  sanitizeAudioUrl,
+  stripControlChars,
+} from '@/lib/game/ratelimit'
 import { getStore } from '@/lib/game/store'
 import { ALL_QUIZ_TYPES, QuizQuestion, QuizType, generateQuestions } from '@/lib/game/surahs'
 
@@ -78,11 +83,12 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (isBodyTooLarge(req, 120_000)) return bad('Request payload too large', 413)
   const rl = await checkRateLimit(req, 'decks_save', 30, 600)
   if (!rl.allowed) return bad('Too many deck saves. Please wait a minute.', 429)
 
   const body = await req.json().catch(() => ({}))
-  const title = String(body.title ?? '').trim().slice(0, 80)
+  const title = stripControlChars(String(body.title ?? '')).trim().slice(0, 80)
   if (!title) return bad('Enter a deck title before saving.')
 
   const rawQuestions = Array.isArray(body.questions) ? body.questions : []
@@ -106,8 +112,7 @@ export async function POST(req: Request) {
     const arabic = String(obj.arabic ?? '').trim().slice(0, 360) || undefined
     const translation = String(obj.translation ?? '').trim().slice(0, 360) || undefined
     const hint = String(obj.hint ?? '').trim().slice(0, 140) || undefined
-    const rawAudio = String(obj.audioUrl ?? '').trim()
-    const audioUrl = rawAudio.startsWith('https://') ? rawAudio.slice(0, 300) : undefined
+    const audioUrl = sanitizeAudioUrl(obj.audioUrl)
 
     questions.push({
       ...(type ? { type } : {}),
@@ -159,8 +164,11 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const rl = await checkRateLimit(req, 'decks_delete', 20, 600)
+  if (!rl.allowed) return bad('Too many delete requests. Please wait a minute.', 429)
   const id = new URL(req.url).searchParams.get('id')?.trim()
   if (!id) return bad('Missing deck id.')
+  if (id.startsWith('starter-')) return bad('Starter decks cannot be deleted.', 403)
   const store = getStore()
   const current = await loadDecks()
   const next = current.filter(d => d.id !== id)

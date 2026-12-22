@@ -1,6 +1,6 @@
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
 import { fetchVerifiedLiveAyahs } from '@/lib/game/quran-api'
-import { checkRateLimit } from '@/lib/game/ratelimit'
+import { checkRateLimit, isBodyTooLarge } from '@/lib/game/ratelimit'
 import {
   ALL_QUIZ_TYPES,
   GeneratorCategory,
@@ -154,6 +154,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (isBodyTooLarge(req, 32_000)) {
+    return Response.json({ error: 'Request payload too large' }, { status: 413 })
+  }
   const body = await req.json().catch(() => ({}))
   const excludeKeys = sanitizeExcludeKeys(body.excludeKeys)
   return handleGenerate(
