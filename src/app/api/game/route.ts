@@ -722,6 +722,7 @@ export async function GET(req: Request) {
         }
       : null,
     myRound,
+    kicked: Boolean(playerId && !Object.prototype.hasOwnProperty.call(players, playerId)),
     fastestId,
     board,
     teamBoard,
@@ -1045,6 +1046,15 @@ export async function POST(req: Request) {
     }
 
     if (timing.effectivePhase === 'question') {
+      // Grace window: avoid skipping straight to reveal if Next arrives right as countdown finishes
+      if (room.phase === 'countdown' && now - timing.questionStartAt < 1500) {
+        await r.set(
+          k,
+          { ...room, phase: 'question', at: timing.questionStartAt, revealAt: 0 },
+          { ex: TTL }
+        )
+        return Response.json({ ok: true })
+      }
       const qKey = questionKeyOf(roomQuestions[room.q])
       await r.set(
         k,

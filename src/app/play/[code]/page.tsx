@@ -97,6 +97,7 @@ type GameState = {
     hostContext?: string | null
   } | null
   myRound: { choice: number | null; points: number; correct: boolean } | null
+  kicked?: boolean
   fastestId?: string | null
   board: LeaderboardEntry[]
   teamBoard?: TeamLeaderboardEntry[]
@@ -163,6 +164,30 @@ function PlayRoomInner() {
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastTickRef = useRef<number>(-1)
   const lastChimeKeyRef = useRef<string>('')
+  const testAudioRef = useRef<HTMLAudioElement | null>(null)
+  const [testingAudio, setTestingAudio] = useState(false)
+
+  const toggleTestAudio = () => {
+    try {
+      if (!testAudioRef.current) {
+        testAudioRef.current = new Audio(
+          'https://cdn.islamic.network/quran/audio/128/ar.alafasy/1.mp3'
+        )
+        testAudioRef.current.onended = () => setTestingAudio(false)
+      }
+      if (testingAudio) {
+        testAudioRef.current.pause()
+        testAudioRef.current.currentTime = 0
+        setTestingAudio(false)
+      } else {
+        void testAudioRef.current.play().then(() => setTestingAudio(true)).catch(() => {
+          setErr('Could not play test audio. Check speaker or browser autoplay settings.')
+        })
+      }
+    } catch {
+      setErr('Audio playback is unavailable in this browser.')
+    }
+  }
 
   const isRemoteMode = Boolean(remoteParam)
 
@@ -250,6 +275,14 @@ function PlayRoomInner() {
       }
       if (res.ok) {
         const data = (await res.json()) as GameState
+        if (session?.id && data.kicked) {
+          clearSession(rawCode)
+          setSession(null)
+          setS(null)
+          setRendered(null)
+          setErr('You were removed from this room by the host.')
+          return
+        }
         setNotFound(false)
         setS(data)
       }
@@ -262,10 +295,15 @@ function PlayRoomInner() {
   useEffect(() => {
     if (!hydrated || !rawCode) return
     fetchState()
-    if (pollPhase === 'finished') return
 
     const pollMs =
-      pollPhase === 'countdown' ? 600 : pollPhase === 'question' ? 1400 : 2200
+      pollPhase === 'countdown'
+        ? 600
+        : pollPhase === 'question'
+          ? 1400
+          : pollPhase === 'finished'
+            ? 4000
+            : 2200
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return
       fetchState()
@@ -658,6 +696,13 @@ function PlayRoomInner() {
   const stageClass = exiting ? 'stage-exit-left' : 'stage-enter'
   const view = rendered
   const theme = getTheme(view?.settings?.theme)
+  const isCustomTheme = theme.id !== 'alabaster'
+  const themeBgStyle = isCustomTheme
+    ? { backgroundColor: theme.bg, color: theme.text }
+    : undefined
+  const themeCardStyle = isCustomTheme
+    ? { backgroundColor: theme.card, borderColor: theme.border, color: theme.text }
+    : undefined
   const playerCount = view?.board.length ?? 0
   const totalVotes = view?.question?.counts?.reduce((acc, n) => acc + n, 0) ?? 0
   const roundSeconds = view?.roundSeconds ?? view?.settings?.seconds ?? 20
@@ -789,10 +834,10 @@ function PlayRoomInner() {
     <div
       className={`${
         theme.isDark ? 'calligraphy-bg calligraphy-bg-dark' : 'calligraphy-bg'
-      } flex flex-col transition-colors duration-300 ${
+      } flex flex-col bg-[#FAF9F6] text-[#101828] transition-colors duration-300 ${
         isFullscreen ? 'h-screen w-screen overflow-hidden' : 'min-h-screen'
       }`}
-      style={{ backgroundColor: theme.bg, color: theme.text }}
+      style={themeBgStyle}
     >
       {!isFullscreen && (
         <Navbar
@@ -911,12 +956,8 @@ function PlayRoomInner() {
       {/* Mentimeter Bottom-Right Live Voter / Player Counter Pill */}
       {!notFound && session && view && view.phase !== 'finished' && (
         <div
-          className="fixed right-4 bottom-4 z-20 inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-extrabold shadow-sm tabular-nums sm:right-6 sm:bottom-5 sm:text-sm"
-          style={{
-            backgroundColor: theme.card,
-            borderColor: theme.border,
-            color: theme.text,
-          }}
+          className="fixed right-3 bottom-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-[#101828] shadow-sm tabular-nums sm:right-6 sm:bottom-5 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
+          style={themeCardStyle}
           aria-live="polite"
         >
           <span className="text-[#196CFF]">
@@ -1175,21 +1216,25 @@ function PlayRoomInner() {
           >
             {/* Mentimeter Top Shareable Link & Presenter Chrome Bar */}
             <div
-              className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:px-5 ${
+              className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-white px-3.5 py-2 text-xs font-semibold text-[#475467] sm:px-5 ${
                 isFullscreen ? 'shrink-0' : ''
               }`}
-              style={{
-                backgroundColor: theme.card,
-                borderColor: theme.border,
-                color: theme.muted,
-              }}
+              style={
+                isCustomTheme
+                  ? {
+                      backgroundColor: theme.card,
+                      borderColor: theme.border,
+                      color: theme.muted,
+                    }
+                  : undefined
+              }
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span>Join at</span>
                 <button
                   type="button"
                   onClick={() => copyText(shareUrl, 'link')}
-                  className="font-extrabold underline-offset-2 hover:underline"
+                  className="max-w-[165px] truncate font-extrabold underline-offset-2 hover:underline sm:max-w-none"
                   style={{ color: theme.text }}
                   title="Copy shareable join link"
                 >
@@ -1287,13 +1332,22 @@ function PlayRoomInner() {
                           {copied === 'link' ? 'Copied Link!' : 'Copy Shareable Link'}
                         </button>
                         {session.host && (
-                          <button
-                            type="button"
-                            onClick={() => setShowRemoteModal(true)}
-                            className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20"
-                          >
-                            Host Phone Remote
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setShowRemoteModal(true)}
+                              className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                            >
+                              Host Phone Remote
+                            </button>
+                            <button
+                              type="button"
+                              onClick={toggleTestAudio}
+                              className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                            >
+                              {testingAudio ? 'Stop Audio Test' : 'Test Audio'}
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -1314,7 +1368,7 @@ function PlayRoomInner() {
                 {session.host && !isFullscreen && (
                   <section
                     className="rounded-2xl border p-4 sm:p-5"
-                    style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                    style={themeCardStyle}
                   >
                     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
                       <div>
@@ -1477,7 +1531,7 @@ function PlayRoomInner() {
                   className={`rounded-2xl border p-5 sm:p-6 ${
                     isFullscreen ? 'flex min-h-0 flex-1 flex-col' : ''
                   }`}
-                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                  style={themeCardStyle}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-lg font-extrabold sm:text-xl">Players in the room</h2>
@@ -1499,7 +1553,7 @@ function PlayRoomInner() {
                         const dur = `${(3.1 + (idx % 4) * 0.45).toFixed(2)}s`
                         const delay = `${((idx * 0.25) % 1.4).toFixed(2)}s`
                         const avatarNode = (
-                          <div className="group relative flex flex-col items-center">
+                          <div className="group relative flex scale-90 flex-col items-center sm:scale-100">
                             {session.host && (
                               <button
                                 type="button"
@@ -1609,7 +1663,7 @@ function PlayRoomInner() {
             {view.phase === 'countdown' && view.question && (
               <section
                 className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border p-8 text-center"
-                style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                style={themeCardStyle}
               >
                 <span className="rounded-full bg-[#EEF4FF] px-4 py-1.5 text-xs font-extrabold tracking-widest text-[#196CFF] uppercase">
                   Get Ready · Question {view.q + 1} / {view.total}
@@ -1694,7 +1748,7 @@ function PlayRoomInner() {
                   className={`rounded-2xl border px-5 text-center ${
                     isFullscreen ? 'py-5 sm:py-6' : 'py-7 sm:px-8 sm:py-9'
                   }`}
-                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                  style={themeCardStyle}
                 >
                   <p className="text-xs font-bold tracking-[0.12em] text-[#196CFF] uppercase sm:text-sm">
                     {view.question.prompt || 'Which Surah matches this clue?'}
@@ -1730,8 +1784,10 @@ function PlayRoomInner() {
                   {view.question.arabic && (
                     <p
                       dir="rtl"
-                      className={`font-arabic mx-auto my-3 max-w-2xl rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-5 py-4 text-[#101828] ${
-                        isFullscreen ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
+                      className={`font-arabic mx-auto my-3 max-w-2xl rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-5 py-4 leading-loose text-[#101828] ${
+                        isFullscreen
+                          ? 'max-h-[26vh] overflow-y-auto text-2xl sm:text-3xl'
+                          : 'text-3xl sm:text-4xl'
                       }`}
                     >
                       {view.question.arabic}
@@ -1803,7 +1859,7 @@ function PlayRoomInner() {
                   session.host ? (
                     <div
                       className="rounded-xl border px-5 py-4 text-center text-sm font-bold"
-                      style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                      style={themeCardStyle}
                     >
                       Players are typing their Surah answer…
                     </div>
@@ -1886,7 +1942,7 @@ function PlayRoomInner() {
 
                 <div
                   className="flex flex-col items-center rounded-2xl border px-5 py-4 text-center sm:flex-row sm:justify-between sm:text-left"
-                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                  style={themeCardStyle}
                 >
                   <div className="flex items-center gap-3.5">
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#D1FAE5] text-[#0F9D7A]">
@@ -1941,7 +1997,7 @@ function PlayRoomInner() {
                     className={`rounded-2xl border p-4 sm:p-6 ${
                       isFullscreen ? 'flex min-h-0 flex-1 flex-col justify-end' : ''
                     }`}
-                    style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                    style={themeCardStyle}
                   >
                     {(() => {
                       const labels = isTypeAnswer
@@ -2027,7 +2083,7 @@ function PlayRoomInner() {
 
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5"
-                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                  style={themeCardStyle}
                 >
                   <div className="flex flex-wrap gap-1.5">
                     {FLAT_REACTIONS.map(r => (

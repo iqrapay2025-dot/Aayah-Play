@@ -1,12 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { FlatClueIcon } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
-import { writeSession } from '@/lib/game/session'
 
 const STAGES = [
   {
@@ -15,7 +13,7 @@ const STAGES = [
     tag: 'Lobby',
     accent: 'bg-[#196CFF]',
     badge: 'bg-[#EEF4FF] text-[#196CFF]',
-    desc: 'Hosts generate a 6-digit code and QR, pick timer length (15s, 20s, or 30s), choose speed vs. fixed scoring, and welcome players with avatars and live reactions.',
+    desc: 'Hosts generate a 6-digit code and QR, pick timer length (10s, 15s, 20s, or 30s), choose speed vs. fixed scoring, and welcome players with avatars and live reactions.',
   },
   {
     number: '02',
@@ -31,7 +29,7 @@ const STAGES = [
     tag: 'Reveal',
     accent: 'bg-[#0F9D7A]',
     badge: 'bg-[#D1FAE5] text-[#047857]',
-    desc: 'Horizontal bars reveal exact counts and percentages for every choice. Players see immediate feedback, round points earned, and live reactions.',
+    desc: 'Vertical bars reveal exact counts and percentages for every choice. Players see immediate feedback, round points earned, and live reactions.',
   },
   {
     number: '04',
@@ -50,27 +48,7 @@ const SAMPLE_CLUES = [
 ]
 
 export function HowToPlayClient() {
-  const router = useRouter()
   const [revealed, setRevealed] = useState<Record<number, boolean>>({})
-  const [creating, setCreating] = useState(false)
-
-  const handleHost = async () => {
-    if (creating) return
-    setCreating(true)
-    try {
-      const res = await fetch('/api/game', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create' }),
-      })
-      if (!res.ok) return
-      const data = await res.json()
-      writeSession(data.code, { host: data.host })
-      router.push(`/play/${data.code}`)
-    } finally {
-      setCreating(false)
-    }
-  }
 
   return (
     <div className="calligraphy-bg flex min-h-screen flex-col bg-[#FAF9F6] text-[#101828]">

@@ -576,3 +576,10 @@ html.dark .focus\:bg-\[\#FAF9F6\]:focus {
 html.dark .bg-\[\#F5A623\]:hover {
   color: #101828;
 }
+
+
+/* Prevent accidental horizontal scroll across mobile/tablet while keeping sticky headers intact */
+html,
+body {
+  overflow-x: clip;
+}

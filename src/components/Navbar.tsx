@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { formatRoomCode, writeSession } from '@/lib/game/session'
+import { formatRoomCode } from '@/lib/game/session'
 
 type NavbarProps = {
   roomCode?: string
@@ -25,7 +25,6 @@ const NAV_LINKS = [
 export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
   const pathname = usePathname()
   const router = useRouter()
-  const [creating, setCreating] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerCode, setDrawerCode] = useState('')
 
@@ -45,25 +44,6 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
       document.body.style.overflow = ''
     }
   }, [menuOpen])
-
-  const handleHost = async () => {
-    if (creating) return
-    setCreating(true)
-    try {
-      const res = await fetch('/api/game', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create' }),
-      })
-      if (!res.ok) return
-      const d = (await res.json()) as { code: string; host: string }
-      writeSession(d.code, { host: d.host })
-      setMenuOpen(false)
-      router.push(`/play/${d.code}`)
-    } finally {
-      setCreating(false)
-    }
-  }
 
   const handleDrawerJoin = (e: React.FormEvent) => {
     e.preventDefault()
@@ -87,7 +67,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
 
           {/* Desktop Center Navigation or Active Room Pill */}
           {!inRoom ? (
-            <nav aria-label="Primary" className="hidden items-center gap-8 md:flex">
+            <nav aria-label="Primary" className="hidden items-center md:flex md:gap-4 lg:gap-7">
               {NAV_LINKS.slice(0, 4).map(link => {
                 const active = pathname === link.href
                 return (
@@ -95,7 +75,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
                     key={link.href}
                     href={link.href}
                     data-active={active ? 'true' : 'false'}
-                    className={`nav-link text-sm font-semibold whitespace-nowrap transition-colors ${
+                    className={`nav-link whitespace-nowrap text-[13px] font-semibold transition-colors lg:text-sm ${
                       active ? 'text-[#196CFF]' : 'text-[#475467] hover:text-[#101828]'
                     }`}
                   >
@@ -105,13 +85,13 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
               })}
               <Link
                 href="/#pricing"
-                className="nav-link text-sm font-semibold whitespace-nowrap text-[#475467] transition-colors hover:text-[#101828]"
+                className="nav-link whitespace-nowrap text-[13px] font-semibold text-[#475467] transition-colors hover:text-[#101828] lg:text-sm"
               >
                 Pricing
               </Link>
               <Link
                 href="/#faq"
-                className="nav-link text-sm font-semibold whitespace-nowrap text-[#475467] transition-colors hover:text-[#101828]"
+                className="nav-link whitespace-nowrap text-[13px] font-semibold text-[#475467] transition-colors hover:text-[#101828] lg:text-sm"
               >
                 FAQ
               </Link>
@@ -135,13 +115,13 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
               <>
                 <Link
                   href="/join"
-                  className="btn-slide rounded-lg border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-semibold whitespace-nowrap text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] sm:px-4 sm:text-sm"
+                  className="btn-slide rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-semibold whitespace-nowrap text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] md:px-3.5 lg:px-4 lg:text-sm"
                 >
                   Join
                 </Link>
                 <Link
                   href="/create"
-                  className="btn-slide hidden rounded-lg bg-[#196CFF] px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-[#155EEF] md:inline-flex md:px-5"
+                  className="btn-slide hidden rounded-lg bg-[#196CFF] px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-white hover:bg-[#155EEF] md:inline-flex lg:px-5 lg:text-sm"
                 >
                   Host a Game
                 </Link>

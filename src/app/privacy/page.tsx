@@ -53,20 +53,27 @@ export default function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-extrabold text-[#101828]">4. Analytics (PostHog)</h2>
+            <h2 className="text-lg font-extrabold text-[#101828]">4. Analytics (PostHog &amp; Vercel Analytics)</h2>
             <p className="mt-2">
-              When enabled by the site operator, aayahplay uses PostHog to measure aggregate usage such as page views, room creation counts, question accuracy, and completion rates. We never sell personal data or display third-party advertising trackers.
+              When enabled by the site operator, aayahplay uses PostHog and Vercel Analytics to measure aggregate usage such as page views, room creation counts, question accuracy, and completion rates. We never sell personal data or display third-party advertising trackers.
             </p>
           </section>
 
           <section>
-            <h2 className="text-lg font-extrabold text-[#101828]">5. Questions</h2>
+            <h2 className="text-lg font-extrabold text-[#101828]">5. Questions &amp; Contact</h2>
             <p className="mt-2">
-              Return to the{' '}
+              Email us at{' '}
+              <a
+                href="mailto:support@aayahplay.com"
+                className="font-bold text-[#196CFF] hover:underline"
+              >
+                support@aayahplay.com
+              </a>
+              , return to the{' '}
               <Link href="/" className="font-bold text-[#196CFF] hover:underline">
                 homepage
-              </Link>{' '}
-              or read{' '}
+              </Link>
+              , or read{' '}
               <Link href="/about" className="font-bold text-[#196CFF] hover:underline">
                 About aayahplay
               </Link>{' '}

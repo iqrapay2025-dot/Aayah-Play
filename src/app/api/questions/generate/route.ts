@@ -1,4 +1,5 @@
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
+import { fetchVerifiedLiveAyahs } from '@/lib/game/quran-api'
 import { checkRateLimit } from '@/lib/game/ratelimit'
 import {
   ALL_QUIZ_TYPES,
@@ -83,7 +84,36 @@ async function handleGenerate(
   const mode: GeneratorMode = VALID_MODES.has(rawMode) ? rawMode : 'mixed'
 
   const sourceList = await loadExternalSurahsIfRequested(source)
-  const questions = generateQuestions({ count, category, mode, sourceList, excludeKeys })
+  const needsLiveAyahs =
+    mode === 'mixed' ||
+    mode === 'ayah-clue' ||
+    mode === 'audio-guess' ||
+    mode === 'fill-blank' ||
+    mode === 'next-ayah'
+  const filteredForLive =
+    category === 'juz-amma'
+      ? sourceList.filter(s => s.juz === 30)
+      : category === 'makki'
+        ? sourceList.filter(s => s.revelation === 'Makki')
+        : category === 'madani'
+          ? sourceList.filter(s => s.revelation === 'Madani')
+          : category !== 'all'
+            ? sourceList.filter(s => s.tags.includes(category))
+            : sourceList
+  const extraAyahs = needsLiveAyahs
+    ? await fetchVerifiedLiveAyahs(
+        filteredForLive.length > 0 ? filteredForLive : sourceList,
+        count
+      )
+    : []
+  const questions = generateQuestions({
+    count,
+    category,
+    mode,
+    sourceList,
+    excludeKeys,
+    extraAyahs,
+  })
   const questionKeys = questions
     .map(q => q.key)
     .filter((k): k is string => typeof k === 'string' && k.length > 0)

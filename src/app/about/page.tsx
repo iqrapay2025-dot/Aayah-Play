@@ -53,15 +53,29 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <div className="mt-10 rounded-2xl border border-[#E4E7EC] bg-white p-6 sm:p-8">
-          <h2 className="text-xl font-extrabold text-[#101828]">Content review note</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#475467]">
-            Our built-in 114-Surah index provides structured metadata for quick question generation. Hosts can also author custom clues, edit explanations, or import their own CSV/JSON decks in the{' '}
-            <Link href="/create" className="font-bold text-[#196CFF] hover:underline">
-              Presentation Builder
-            </Link>
-            . Please always review custom clues with a knowledgeable teacher before presenting to students.
-          </p>
+        <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="rounded-2xl border border-[#E4E7EC] bg-white p-6 sm:p-8">
+            <h2 className="text-xl font-extrabold text-[#101828]">Content review note</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#475467]">
+              Questions draw from our verified 114-Surah index, curated multi-icon and story bank, and live Uthmani Arabic / Sahih International verses via alquran.cloud (cached for speed). Explore every format inside the{' '}
+              <Link href="/create" className="font-bold text-[#196CFF] hover:underline">
+                Quiz Configurator
+              </Link>
+              . If you spot any typo or verse nuance, please let us know right away.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#E4E7EC] bg-white p-6 sm:p-8">
+            <h2 className="text-xl font-extrabold text-[#101828]">Contact &amp; Feedback</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#475467]">
+              Teachers, masjid organizers, and families: reach out to report a question issue, suggest a new quiz mode, or inquire about the upcoming Pro plan.
+            </p>
+            <a
+              href="mailto:support@aayahplay.com"
+              className="btn-slide mt-4 inline-flex items-center rounded-xl bg-[#196CFF] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#155EEF]"
+            >
+              support@aayahplay.com
+            </a>
+          </div>
         </div>
       </main>
 

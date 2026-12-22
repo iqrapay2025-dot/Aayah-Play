@@ -24,7 +24,7 @@ const TEMPLATES = [
   },
   {
     title: 'Ayah & Audio Challenge',
-    meta: '8 questions · 25s → 30s · Fixed pts',
+    meta: '8 questions · 30s · Fixed pts',
     desc: 'Read Arabic & English Ayah clues or listen to recitations and identify the Surah.',
     accent: 'bg-[#0F9D7A]',
     badge: 'bg-[#D1FAE5] text-[#047857]',
@@ -45,7 +45,7 @@ const TEMPLATES = [
     settings: { seconds: 15 as const, speedScoring: true, showLeaderboard: true },
   },
   {
-    title: 'All 10 Quiz Modes Mixed',
+    title: 'All 11 Quiz Modes Mixed',
     meta: '10 questions · 20s · Full mix',
     desc: 'Experience every format in one live session: Odd One Out, Fill-in-Blank, Stories, Next Ayah & more.',
     accent: 'bg-[#F5A623]',
@@ -64,7 +64,7 @@ const FAQS = [
   },
   {
     q: 'Can the host customize the timer and scoring mode?',
-    a: 'Yes. Directly inside the waiting room, hosts can choose 15s, 20s, or 30s per question, switch between speed scoring (500–1,000 pts) and fixed points (1,000 pts), and toggle intermediate leaderboard slides.',
+    a: 'Yes. Directly inside the waiting room, hosts can choose 10s, 15s, 20s, or 30s per question, switch between speed scoring (500–1,000 pts) and fixed points (1,000 pts), and toggle intermediate leaderboard slides.',
   },
   {
     q: 'How do live reactions work during a game?',
@@ -264,7 +264,7 @@ export function HomeClient() {
               </div>
 
               {/* Clean Flat Overlapping Poll Card */}
-              <div className="mt-3 rounded-xl border border-[#D0D5DD] bg-white p-4 shadow-[0_18px_40px_-24px_rgba(16,24,40,0.28)] sm:absolute sm:-bottom-6 sm:-left-6 sm:mt-0 sm:w-64">
+              <div className="mt-3 rounded-xl border border-[#D0D5DD] bg-white p-4 shadow-[0_18px_40px_-24px_rgba(16,24,40,0.28)] lg:absolute lg:-bottom-6 lg:-left-6 lg:mt-0 lg:w-64">
                 <div className="flex items-center justify-between text-[11px] font-bold">
                   <span className="text-[#0F9D7A] uppercase">Live Result</span>
                   <span className="text-[#667085] tabular-nums">18 votes</span>
@@ -430,7 +430,7 @@ export function HomeClient() {
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#F5A623]" />
-                    <span>Customizable 15s, 20s, and 30s round timers fit any group pace.</span>
+                    <span>Customizable 10s, 15s, 20s, and 30s round timers fit any group pace.</span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#196CFF]" />

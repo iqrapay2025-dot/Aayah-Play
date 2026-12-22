@@ -28,7 +28,7 @@ const MODE_TILES: {
   accent: string
   tint: string
 }[] = [
-  { mode: 'mixed', icon: 'star', label: 'Mixed', hint: 'All 10 formats', accent: '#196CFF', tint: '#EEF4FF' },
+  { mode: 'mixed', icon: 'star', label: 'Mixed', hint: 'All 11 formats', accent: '#196CFF', tint: '#EEF4FF' },
   { mode: 'multi-icon', icon: 'elephant', label: 'Multi-Icon', hint: 'Combine 2–4 clues', accent: '#196CFF', tint: '#EEF4FF' },
   { mode: 'ayah-clue', icon: 'book', label: 'Ayah & Meaning', hint: 'Arabic + translation', accent: '#0F9D7A', tint: '#D1FAE5' },
   { mode: 'audio-guess', icon: 'headphones', label: 'Audio Guess', hint: 'Listen & pick Surah', accent: '#4F46E5', tint: '#EEF2FF' },
@@ -493,7 +493,7 @@ export function CreateQuizClient() {
             {mode === 'mixed' && (
               <div className="border-t border-[#E4E7EC] bg-[#FAF9F6] px-4 py-3 sm:px-6">
                 <p className="mb-2 text-center text-[11px] font-bold text-[#475467]">
-                  Rotates across all 10 verified formats every round — zero repeats in a match
+                  Rotates across all 11 verified formats every round — zero repeats in a match
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-1.5">
                   {MODE_TILES.slice(1).map(tile => (
@@ -579,7 +579,7 @@ export function CreateQuizClient() {
               <span className="mb-2 block text-[11px] font-bold tracking-wider text-[#475467] uppercase">
                 Number of Questions
               </span>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {([5, 10, 15, 20] as const).map(n => (
                   <button
                     key={n}
@@ -710,7 +710,7 @@ export function CreateQuizClient() {
               <span className="mb-2 block text-[11px] font-bold tracking-wider text-[#475467] uppercase">
                 Mode (Solo or Custom Teams 2–12)
               </span>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                 <button
                   type="button"
                   onClick={() => setSettings(prev => ({ ...prev, teamMode: false }))}

@@ -1,4 +1,4 @@
-import { AYAH_BANK, MULTI_ICON_COMBOS, PROPHET_STORIES } from '@/lib/game/ayah-bank'
+import { AYAH_BANK, AyahEntry, MULTI_ICON_COMBOS, PROPHET_STORIES } from '@/lib/game/ayah-bank'
 
 export type Revelation = 'Makki' | 'Madani'
 
@@ -289,12 +289,22 @@ function prioritizeUnseen<T>(
 function createGeneratorState(
   pool: SurahMeta[],
   allSurahs: SurahMeta[],
-  excludeSet: Set<string>
+  excludeSet: Set<string>,
+  extraAyahs: AyahEntry[] = []
 ): GeneratorState {
   const poolNums = new Set(pool.map(s => s.number))
+  const seenAyahIds = new Set<string>()
+  const mergedAyahs: AyahEntry[] = []
+  for (const a of [...extraAyahs, ...AYAH_BANK]) {
+    const id = `${a.surahNumber}:${a.ayahNumber}`
+    if (!seenAyahIds.has(id)) {
+      seenAyahIds.add(id)
+      mergedAyahs.push(a)
+    }
+  }
   const combosInPool = MULTI_ICON_COMBOS.filter(c => poolNums.has(c.surahNumber))
-  const ayahsInPool = AYAH_BANK.filter(a => poolNums.has(a.surahNumber))
-  const nextAll = AYAH_BANK.filter(
+  const ayahsInPool = mergedAyahs.filter(a => poolNums.has(a.surahNumber))
+  const nextAll = mergedAyahs.filter(
     a => a.nextTranslation && a.nextDistractors && a.nextDistractors.length >= 3
   )
   const nextInPool = nextAll.filter(a => poolNums.has(a.surahNumber))
@@ -308,7 +318,7 @@ function createGeneratorState(
     excludeSet.has(`verse-count:count:${s.number}`) ||
     excludeSet.has(`verse-count:meaning:${s.number}`)
 
-  const ayahIsExcluded = (a: (typeof AYAH_BANK)[number]) =>
+  const ayahIsExcluded = (a: AyahEntry) =>
     excludeSet.has(`ayah-clue:${a.surahNumber}:${a.ayahNumber}`) ||
     excludeSet.has(`audio-guess:${a.surahNumber}:${a.ayahNumber}`) ||
     excludeSet.has(`fill-blank:${a.surahNumber}:${a.ayahNumber}`)
@@ -320,7 +330,7 @@ function createGeneratorState(
       excludeSet
     ),
     ayahs: prioritizeUnseen(
-      ayahsInPool.length > 0 ? ayahsInPool : AYAH_BANK,
+      ayahsInPool.length > 0 ? ayahsInPool : mergedAyahs,
       a => (ayahIsExcluded(a) ? '__seen__' : `ayah:${a.surahNumber}:${a.ayahNumber}`),
       new Set(['__seen__'])
     ),
@@ -736,17 +746,19 @@ export function generateQuestions({
   mode = 'mixed',
   sourceList = SURAHS,
   excludeKeys = [],
+  extraAyahs = [],
 }: {
   count?: number
   category?: GeneratorCategory
   mode?: GeneratorMode
   sourceList?: SurahMeta[]
   excludeKeys?: string[]
+  extraAyahs?: AyahEntry[]
 }): QuizQuestion[] {
   const safeCount = Math.max(1, Math.min(50, Math.floor(count)))
   const pool = filterPool(sourceList, category)
   const excludeSet = new Set(excludeKeys)
-  const state = createGeneratorState(pool, sourceList, excludeSet)
+  const state = createGeneratorState(pool, sourceList, excludeSet, extraAyahs)
   const results: QuizQuestion[] = []
   const sessionKeys = new Set<string>()
   const avoidCrossModeSurahDupes = mode === 'mixed'

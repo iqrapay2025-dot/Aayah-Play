@@ -72,6 +72,7 @@ export function MentimeterWinners({
   const [beat, setBeat] = useState(0)
   const [modalOpen, setModalOpen] = useState(false)
   const [modalTab, setModalTab] = useState<'rankings' | 'summary' | 'recap'>('rankings')
+  const [scoreShared, setScoreShared] = useState(false)
 
   useEffect(() => {
     setBeat(0)
@@ -85,11 +86,45 @@ export function MentimeterWinners({
     }
   }, [code])
 
+  const isCustomTheme = theme.id !== 'alabaster'
+  const cardStyle = isCustomTheme
+    ? { backgroundColor: theme.card, borderColor: theme.border, color: theme.text }
+    : undefined
+  const surfaceStyle = isCustomTheme
+    ? { backgroundColor: theme.surface, color: theme.text }
+    : undefined
   const myRank = myId ? board.findIndex(p => p.id === myId) + 1 : 0
   const myEntry = myId ? board.find(p => p.id === myId) : undefined
   const winner = board[0]
   const second = board[1]
   const third = board[2]
+
+  const shareMyScore = async () => {
+    if (!myEntry) return
+    const accuracyPart =
+      myEntry.correctCount != null
+        ? ` (${myEntry.correctCount}/${totalQuestions} correct)`
+        : ''
+    const url = typeof window !== 'undefined' ? window.location.origin : ''
+    const text = `I finished #${myRank} on aayahplay with ${myEntry.score.toLocaleString()} pts${accuracyPart}! Play live Surah trivia: ${url}`
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: 'My aayahplay Score', text, url })
+      } else {
+        await navigator.clipboard.writeText(text)
+      }
+      setScoreShared(true)
+      setTimeout(() => setScoreShared(false), 2200)
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text)
+        setScoreShared(true)
+        setTimeout(() => setScoreShared(false), 2200)
+      } catch {
+        // Ignore clipboard errors
+      }
+    }
+  }
 
   const exportCsv = () => {
     const header = [
@@ -177,7 +212,7 @@ export function MentimeterWinners({
             >
               {/* 2nd Place */}
               <div
-                className={`transition-all duration-500 ease-out ${
+                className={`min-w-0 transition-all duration-500 ease-out ${
                   beat >= 2 ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'
                 }`}
               >
@@ -207,7 +242,7 @@ export function MentimeterWinners({
 
               {/* 1st Place Winner */}
               <div
-                className={`transition-all duration-500 ease-out ${
+                className={`min-w-0 transition-all duration-500 ease-out ${
                   beat >= 3
                     ? 'scale-100 translate-y-0 opacity-100'
                     : 'scale-95 translate-y-10 opacity-0'
@@ -248,7 +283,7 @@ export function MentimeterWinners({
 
               {/* 3rd Place */}
               <div
-                className={`transition-all duration-500 ease-out ${
+                className={`min-w-0 transition-all duration-500 ease-out ${
                   beat >= 1 ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'
                 }`}
               >
@@ -300,6 +335,15 @@ export function MentimeterWinners({
             >
               {isHost ? 'Results & CSV Export' : 'My Recap & Missed Verses'}
             </button>
+            {!isHost && myEntry && (
+              <button
+                type="button"
+                onClick={shareMyScore}
+                className="btn-slide rounded-xl bg-[#0F9D7A] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D8A6B] sm:text-sm"
+              >
+                {scoreShared ? 'Score Copied!' : 'Share My Score'}
+              </button>
+            )}
             {isHost && (
               <button
                 type="button"
@@ -323,34 +367,35 @@ export function MentimeterWinners({
       {/* Non-fullscreen inline Team Standings & Rankings */}
       {!fullscreen && teamMode && teamBoard && teamBoard.length > 0 && (
         <section
-          className="rounded-2xl border p-5 sm:p-6"
-          style={{ backgroundColor: theme.card, borderColor: theme.border }}
+          className="rounded-2xl border border-[#E4E7EC] bg-white p-5 text-[#101828] sm:p-6"
+          style={cardStyle}
         >
-          <h2 className="mb-3 text-lg font-extrabold" style={{ color: theme.text }}>
+          <h2 className="mb-3 text-lg font-extrabold">
             Team Standings
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {teamBoard.map((tb, idx) => (
               <div
                 key={tb.id}
-                className="rounded-xl border p-4 text-center"
+                className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-4 text-center"
                 style={{
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
+                  ...(isCustomTheme
+                    ? { backgroundColor: theme.surface, borderColor: theme.border }
+                    : {}),
                   borderTopWidth: '4px',
                   borderTopColor: tb.color,
                 }}
               >
                 <p
                   className="text-[11px] font-bold tracking-wider uppercase"
-                  style={{ color: tb.text }}
+                  style={{ color: theme.isDark ? '#F8FAFC' : tb.text }}
                 >
                   #{idx + 1} · {tb.label}
                 </p>
-                <p className="mt-1 text-xl font-extrabold tabular-nums" style={{ color: theme.text }}>
+                <p className="mt-1 text-xl font-extrabold tabular-nums">
                   {tb.score.toLocaleString()} pts
                 </p>
-                <p className="text-[11px] font-medium" style={{ color: theme.muted }}>
+                <p className="text-[11px] font-medium text-[#667085]">
                   {tb.members} {tb.members === 1 ? 'player' : 'players'}
                 </p>
               </div>
@@ -361,11 +406,11 @@ export function MentimeterWinners({
 
       {!fullscreen && (
         <section
-          className="rounded-2xl border p-5 sm:p-8"
-          style={{ backgroundColor: theme.card, borderColor: theme.border }}
+          className="rounded-2xl border border-[#E4E7EC] bg-white p-5 text-[#101828] sm:p-8"
+          style={cardStyle}
         >
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-extrabold sm:text-xl" style={{ color: theme.text }}>
+            <h2 className="text-lg font-extrabold sm:text-xl">
               Full Rankings
             </h2>
             <div className="flex items-center gap-2">
@@ -379,8 +424,8 @@ export function MentimeterWinners({
                 </button>
               )}
               <span
-                className="rounded-full px-3 py-1 text-xs font-bold tabular-nums"
-                style={{ backgroundColor: theme.surface, color: theme.muted }}
+                className="rounded-full bg-[#FAF9F6] px-3 py-1 text-xs font-bold text-[#475467] tabular-nums"
+                style={isCustomTheme ? { backgroundColor: theme.surface, color: theme.muted } : undefined}
               >
                 {board.length} players
               </span>
@@ -393,11 +438,9 @@ export function MentimeterWinners({
                 <li
                   key={p.id}
                   className={`flex items-center justify-between rounded-xl px-4 py-3 ${
-                    isMe ? 'border border-[#196CFF] bg-[#EEF4FF] text-[#101828]' : ''
+                    isMe ? 'border border-[#196CFF] bg-[#EEF4FF] text-[#101828]' : 'bg-[#FAF9F6] text-[#101828]'
                   }`}
-                  style={
-                    isMe ? undefined : { backgroundColor: theme.surface, color: theme.text }
-                  }
+                  style={isMe ? undefined : surfaceStyle}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-extrabold text-[#101828] tabular-nums">
@@ -563,22 +606,22 @@ export function MentimeterWinners({
               {modalTab === 'recap' && (
                 <div className="space-y-4">
                   {myEntry ? (
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-3.5 text-center">
+                    <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                      <div className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-2.5 text-center sm:p-3.5">
                         <p className="text-[10px] font-bold text-[#667085] uppercase">Accuracy</p>
-                        <p className="mt-1 text-xl font-extrabold text-[#0F9D7A] tabular-nums">
+                        <p className="mt-1 text-lg font-extrabold text-[#0F9D7A] tabular-nums sm:text-xl">
                           {myEntry.correctCount ?? 0}/{totalQuestions}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-3.5 text-center">
+                      <div className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-2.5 text-center sm:p-3.5">
                         <p className="text-[10px] font-bold text-[#667085] uppercase">Avg Speed</p>
-                        <p className="mt-1 text-xl font-extrabold text-[#196CFF] tabular-nums">
+                        <p className="mt-1 text-lg font-extrabold text-[#196CFF] tabular-nums sm:text-xl">
                           {myEntry.avgTimeSec != null ? `${myEntry.avgTimeSec.toFixed(1)}s` : '—'}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-3.5 text-center">
+                      <div className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-2.5 text-center sm:p-3.5">
                         <p className="text-[10px] font-bold text-[#667085] uppercase">Best Streak</p>
-                        <p className="mt-1 text-xl font-extrabold text-[#F5A623] tabular-nums">
+                        <p className="mt-1 text-lg font-extrabold text-[#F5A623] tabular-nums sm:text-xl">
                           {myEntry.bestStreak ?? 0}
                         </p>
                       </div>
