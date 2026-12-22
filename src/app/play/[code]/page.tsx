@@ -41,10 +41,11 @@ import {
 type Phase = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'finished'
 
 type RoomSettings = {
-  seconds: 15 | 20 | 30
+  seconds: 10 | 15 | 20 | 30
   speedScoring: boolean
   showLeaderboard: boolean
   teamMode: boolean
+  teamCount?: 2 | 3 | 4
   allowLateJoin: boolean
 }
 
@@ -664,7 +665,7 @@ export default function PlayRoomPage() {
                     >
                       Auto Balance
                     </button>
-                    {TEAMS.map(t => (
+                    {TEAMS.slice(0, s.settings.teamCount ?? 2).map(t => (
                       <button
                         key={t.id}
                         type="button"
@@ -826,13 +827,13 @@ export default function PlayRoomPage() {
                         <p className="text-xs font-bold tracking-wider text-[#475467] uppercase">
                           Timer
                         </p>
-                        <div className="mt-2.5 flex gap-1.5">
-                          {([15, 20, 30] as const).map(sec => (
+                        <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                          {([10, 15, 20, 30] as const).map(sec => (
                             <button
                               key={sec}
                               type="button"
                               onClick={() => updateSettings({ seconds: sec })}
-                              className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                              className={`rounded-lg border py-2 text-xs font-bold transition-colors ${
                                 view.settings.seconds === sec
                                   ? 'border-[#196CFF] bg-[#196CFF] text-white'
                                   : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#196CFF]'
@@ -908,11 +909,11 @@ export default function PlayRoomPage() {
                         <p className="text-xs font-bold tracking-wider text-[#475467] uppercase">
                           Team Mode
                         </p>
-                        <div className="mt-2.5 flex gap-1.5">
+                        <div className="mt-2.5 grid grid-cols-4 gap-1">
                           <button
                             type="button"
                             onClick={() => updateSettings({ teamMode: false })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                            className={`rounded-lg border py-2 text-[11px] font-bold transition-colors ${
                               !view.settings.teamMode
                                 ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
                                 : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#FF5A5F]'
@@ -920,17 +921,26 @@ export default function PlayRoomPage() {
                           >
                             Solo
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ teamMode: true })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
-                              view.settings.teamMode
-                                ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#FF5A5F]'
-                            }`}
-                          >
-                            Teams
-                          </button>
+                          {([2, 3, 4] as const).map(n => {
+                            const active =
+                              view.settings.teamMode && (view.settings.teamCount ?? 2) === n
+                            return (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() =>
+                                  updateSettings({ teamMode: true, teamCount: n })
+                                }
+                                className={`rounded-lg border py-2 text-[11px] font-bold transition-colors ${
+                                  active
+                                    ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
+                                    : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#FF5A5F]'
+                                }`}
+                              >
+                                {n} Teams
+                              </button>
+                            )
+                          })}
                         </div>
                       </div>
 

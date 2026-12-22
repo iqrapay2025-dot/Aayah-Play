@@ -13,7 +13,7 @@ export type SavedDeck = {
   title: string
   questions: QuizQuestion[]
   settings: {
-    seconds: 15 | 20 | 30
+    seconds: 10 | 15 | 20 | 30
     speedScoring: boolean
     showLeaderboard: boolean
     teamMode: boolean
@@ -132,7 +132,10 @@ export async function POST(req: Request) {
     title,
     questions,
     settings: {
-      seconds: rawSec === 15 || rawSec === 30 ? rawSec : 20,
+      seconds:
+        rawSec === 10 || rawSec === 15 || rawSec === 20 || rawSec === 30
+          ? rawSec
+          : 20,
       speedScoring: rawSettings.speedScoring !== false,
       showLeaderboard: rawSettings.showLeaderboard !== false,
       teamMode: rawSettings.teamMode === true,

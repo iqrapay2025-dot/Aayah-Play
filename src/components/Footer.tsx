@@ -41,7 +41,7 @@ export function Footer() {
                 </li>
                 <li>
                   <Link href="/create" className="transition-colors hover:text-[#196CFF]">
-                    Create Quiz
+                    Host a Quiz
                   </Link>
                 </li>
                 <li>

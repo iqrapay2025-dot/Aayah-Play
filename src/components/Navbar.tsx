@@ -14,7 +14,7 @@ type NavbarProps = {
 
 const NAV_LINKS = [
   { href: '/', label: 'Home', desc: 'Overview & live preview' },
-  { href: '/create', label: 'Create Quiz', desc: 'Build, upload & generate slides' },
+  { href: '/create', label: 'Quizzes', desc: 'Pick quiz mode, topic & rules' },
   { href: '/how-to-play', label: 'How to Play', desc: 'Stages & scoring system' },
   { href: '/join', label: 'Join Room', desc: 'Enter code & pick avatar' },
   { href: '/#faq', label: 'FAQ', desc: 'Common host & player questions' },

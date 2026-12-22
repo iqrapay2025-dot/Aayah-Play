@@ -12,10 +12,11 @@ export const dynamic = 'force-dynamic'
 export type Phase = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'finished'
 
 export type RoomSettings = {
-  seconds: 15 | 20 | 30
+  seconds: 10 | 15 | 20 | 30
   speedScoring: boolean
   showLeaderboard: boolean
   teamMode: boolean
+  teamCount: 2 | 3 | 4
   allowLateJoin: boolean
 }
 
@@ -43,6 +44,7 @@ const DEFAULT_SETTINGS: RoomSettings = {
   speedScoring: true,
   showLeaderboard: true,
   teamMode: false,
+  teamCount: 2,
   allowLateJoin: true,
 }
 const VALID_AVATARS = new Set([
@@ -85,12 +87,18 @@ const sanitizeTeam = (value: unknown): TeamId | null => {
 
 const getRoomSettings = (room: Room): RoomSettings => ({
   seconds:
-    room.settings?.seconds === 15 || room.settings?.seconds === 30
+    room.settings?.seconds === 10 ||
+    room.settings?.seconds === 15 ||
+    room.settings?.seconds === 30
       ? room.settings.seconds
       : 20,
   speedScoring: room.settings?.speedScoring !== false,
   showLeaderboard: room.settings?.showLeaderboard !== false,
   teamMode: room.settings?.teamMode === true,
+  teamCount:
+    room.settings?.teamCount === 3 || room.settings?.teamCount === 4
+      ? room.settings.teamCount
+      : 2,
   allowLateJoin: room.settings?.allowLateJoin !== false,
 })
 
@@ -156,13 +164,21 @@ function sanitizeSettings(input: unknown, fallback: RoomSettings = DEFAULT_SETTI
   if (!input || typeof input !== 'object') return { ...fallback }
   const obj = input as Record<string, unknown>
   const rawSec = Number(obj.seconds)
+  const rawTeams = Number(obj.teamCount)
   return {
-    seconds: rawSec === 15 || rawSec === 30 ? rawSec : rawSec === 20 ? 20 : fallback.seconds,
+    seconds:
+      rawSec === 10 || rawSec === 15 || rawSec === 20 || rawSec === 30
+        ? rawSec
+        : fallback.seconds,
     speedScoring:
       typeof obj.speedScoring === 'boolean' ? obj.speedScoring : fallback.speedScoring,
     showLeaderboard:
       typeof obj.showLeaderboard === 'boolean' ? obj.showLeaderboard : fallback.showLeaderboard,
     teamMode: typeof obj.teamMode === 'boolean' ? obj.teamMode : fallback.teamMode,
+    teamCount:
+      rawTeams === 2 || rawTeams === 3 || rawTeams === 4
+        ? rawTeams
+        : fallback.teamCount,
     allowLateJoin:
       typeof obj.allowLateJoin === 'boolean' ? obj.allowLateJoin : fallback.allowLateJoin,
   }
@@ -356,6 +372,7 @@ export async function POST(req: Request) {
       seconds: settings.seconds,
       speed_scoring: settings.speedScoring,
       team_mode: settings.teamMode,
+      team_count: settings.teamCount,
       allow_late_join: settings.allowLateJoin,
     })
 
@@ -410,17 +427,20 @@ export async function POST(req: Request) {
     const avatar = sanitizeAvatar(b.avatar)
     let team = sanitizeTeam(b.team)
 
-    // Auto-balance team assignment when team mode is active and no explicit team was chosen
-    if (settings.teamMode && !team) {
-      const existingTeams = (await r.hgetall<Record<string, string>>(`${k}:teams`)) ?? {}
-      const counts: Record<TeamId, number> = { cobalt: 0, coral: 0, emerald: 0, marigold: 0 }
-      for (const rawTeam of Object.values(existingTeams)) {
-        const t = sanitizeTeam(rawTeam)
-        if (t) counts[t] += 1
+    // Auto-balance team assignment across active teams when team mode is enabled
+    if (settings.teamMode) {
+      const activeTeamIds = TEAMS.slice(0, settings.teamCount).map(t => t.id)
+      if (!team || !activeTeamIds.includes(team)) {
+        const existingTeams = (await r.hgetall<Record<string, string>>(`${k}:teams`)) ?? {}
+        const counts = new Map<TeamId, number>(activeTeamIds.map(tid => [tid, 0]))
+        for (const rawTeam of Object.values(existingTeams)) {
+          const t = sanitizeTeam(rawTeam)
+          if (t && counts.has(t)) counts.set(t, (counts.get(t) ?? 0) + 1)
+        }
+        team = [...activeTeamIds].sort(
+          (a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0)
+        )[0]
       }
-      team = (['cobalt', 'coral', 'emerald', 'marigold'] as TeamId[]).sort(
-        (a, b) => counts[a] - counts[b]
-      )[0]
     }
 
     await r.hset(`${k}:names`, { [id]: name })

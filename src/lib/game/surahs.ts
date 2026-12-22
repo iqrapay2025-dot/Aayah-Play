@@ -241,21 +241,90 @@ function filterPool(sourceList: SurahMeta[], category: GeneratorCategory): Surah
   return sourceList
 }
 
+type GeneratorState = {
+  combos: typeof MULTI_ICON_COMBOS
+  ayahs: typeof AYAH_BANK
+  nextAyahs: typeof AYAH_BANK
+  prophets: typeof PROPHET_STORIES
+  pool: SurahMeta[]
+  anchors: number[]
+  madani: SurahMeta[]
+  nonJuz30: SurahMeta[]
+  nonAnimals: SurahMeta[]
+  cursors: Record<string, number>
+  usedSurahs: Set<number>
+  usedAyahs: Set<string>
+}
+
+function createGeneratorState(pool: SurahMeta[], allSurahs: SurahMeta[]): GeneratorState {
+  const poolNums = new Set(pool.map(s => s.number))
+  const combosInPool = MULTI_ICON_COMBOS.filter(c => poolNums.has(c.surahNumber))
+  const ayahsInPool = AYAH_BANK.filter(a => poolNums.has(a.surahNumber))
+  const nextAll = AYAH_BANK.filter(
+    a => a.nextTranslation && a.nextDistractors && a.nextDistractors.length >= 3
+  )
+  const nextInPool = nextAll.filter(a => poolNums.has(a.surahNumber))
+  const prophetsInPool = PROPHET_STORIES.filter(p => poolNums.has(p.surahNumber))
+
+  const anchorIndices = Array.from({ length: Math.max(0, allSurahs.length - 1) }, (_, i) => i)
+
+  return {
+    combos: shuffle(combosInPool.length > 0 ? combosInPool : MULTI_ICON_COMBOS),
+    ayahs: shuffle(ayahsInPool.length > 0 ? ayahsInPool : AYAH_BANK),
+    nextAyahs: shuffle(nextInPool.length > 0 ? nextInPool : nextAll),
+    prophets: shuffle(prophetsInPool.length > 0 ? prophetsInPool : PROPHET_STORIES),
+    pool: shuffle(pool),
+    anchors: shuffle(anchorIndices),
+    madani: shuffle(allSurahs.filter(s => s.revelation === 'Madani')),
+    nonJuz30: shuffle(allSurahs.filter(s => s.juz < 28)),
+    nonAnimals: shuffle(allSurahs.filter(s => !s.tags.includes('animals'))),
+    cursors: {},
+    usedSurahs: new Set<number>(),
+    usedAyahs: new Set<string>(),
+  }
+}
+
+function takeFromPool<T>(
+  state: GeneratorState,
+  key: string,
+  list: T[],
+  isUsed?: (item: T) => boolean
+): T {
+  const start = state.cursors[key] ?? 0
+  if (isUsed) {
+    for (let offset = 0; offset < list.length; offset += 1) {
+      const idx = (start + offset) % list.length
+      const item = list[idx]
+      if (!isUsed(item)) {
+        state.cursors[key] = (idx + 1) % list.length
+        return item
+      }
+    }
+  }
+  const item = list[start % list.length]
+  state.cursors[key] = (start + 1) % list.length
+  return item
+}
+
 function buildQuestionForMode(
   mode: QuizType,
   idx: number,
-  pool: SurahMeta[],
-  allSurahs: SurahMeta[]
+  state: GeneratorState,
+  allSurahs: SurahMeta[],
+  avoidCrossModeSurahDupes: boolean
 ): QuizQuestion {
-  const poolNums = new Set(pool.map(s => s.number))
   const byNumber = (n: number) => allSurahs.find(s => s.number === n)
   const formatCtx = (s?: SurahMeta) =>
     s ? `Surah ${s.name} (${s.number}) · ${s.revelation} · ${s.verses} verses — "${s.english}" (Juz ${s.juz}).` : undefined
 
   if (mode === 'multi-icon') {
-    const candidates = MULTI_ICON_COMBOS.filter(c => poolNums.has(c.surahNumber))
-    const list = candidates.length > 0 ? candidates : MULTI_ICON_COMBOS
-    const picked = shuffle(list)[idx % list.length]
+    const picked = takeFromPool(
+      state,
+      'combos',
+      state.combos,
+      avoidCrossModeSurahDupes ? c => state.usedSurahs.has(c.surahNumber) : undefined
+    )
+    state.usedSurahs.add(picked.surahNumber)
     const target = byNumber(picked.surahNumber)
     const distractors = pickUniqueStrings(
       picked.surahName,
@@ -276,9 +345,12 @@ function buildQuestionForMode(
   }
 
   if (mode === 'ayah-clue') {
-    const candidates = AYAH_BANK.filter(a => poolNums.has(a.surahNumber))
-    const list = candidates.length > 0 ? candidates : AYAH_BANK
-    const picked = shuffle(list)[idx % list.length]
+    const picked = takeFromPool(state, 'ayahs', state.ayahs, a =>
+      state.usedAyahs.has(`${a.surahNumber}:${a.ayahNumber}`) ||
+      (avoidCrossModeSurahDupes && state.usedSurahs.has(a.surahNumber))
+    )
+    state.usedAyahs.add(`${picked.surahNumber}:${picked.ayahNumber}`)
+    state.usedSurahs.add(picked.surahNumber)
     const target = byNumber(picked.surahNumber)
     const distractors = pickUniqueStrings(
       picked.surahName,
@@ -288,7 +360,7 @@ function buildQuestionForMode(
     const options = shuffle([picked.surahName, ...distractors])
     return {
       type: 'ayah-clue',
-      clue: `${picked.surahName === '' ? '📖' : '📖'}`,
+      clue: 'book',
       prompt: 'Which Surah is this Ayah from?',
       arabic: picked.arabic,
       translation: picked.translation,
@@ -300,9 +372,12 @@ function buildQuestionForMode(
   }
 
   if (mode === 'audio-guess') {
-    const candidates = AYAH_BANK.filter(a => poolNums.has(a.surahNumber))
-    const list = candidates.length > 0 ? candidates : AYAH_BANK
-    const picked = shuffle(list)[idx % list.length]
+    const picked = takeFromPool(state, 'audio', state.ayahs, a =>
+      state.usedAyahs.has(`${a.surahNumber}:${a.ayahNumber}`) ||
+      (avoidCrossModeSurahDupes && state.usedSurahs.has(a.surahNumber))
+    )
+    state.usedAyahs.add(`${picked.surahNumber}:${picked.ayahNumber}`)
+    state.usedSurahs.add(picked.surahNumber)
     const globalNum = getGlobalAyahNumber(picked.surahNumber, picked.ayahNumber)
     const target = byNumber(picked.surahNumber)
     const distractors = pickUniqueStrings(
@@ -313,7 +388,7 @@ function buildQuestionForMode(
     const options = shuffle([picked.surahName, ...distractors])
     return {
       type: 'audio-guess',
-      clue: '🎧',
+      clue: 'headphones',
       prompt: 'Listen to the recitation — which Surah is it?',
       hint: picked.hint,
       audioUrl: `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${globalNum}.mp3`,
@@ -324,13 +399,16 @@ function buildQuestionForMode(
   }
 
   if (mode === 'fill-blank') {
-    const candidates = AYAH_BANK.filter(a => poolNums.has(a.surahNumber))
-    const list = candidates.length > 0 ? candidates : AYAH_BANK
-    const picked = shuffle(list)[idx % list.length]
+    const picked = takeFromPool(state, 'fill', state.ayahs, a =>
+      state.usedAyahs.has(`${a.surahNumber}:${a.ayahNumber}`) ||
+      (avoidCrossModeSurahDupes && state.usedSurahs.has(a.surahNumber))
+    )
+    state.usedAyahs.add(`${picked.surahNumber}:${picked.ayahNumber}`)
+    state.usedSurahs.add(picked.surahNumber)
     const options = shuffle([picked.blankAnswer, ...picked.blankDistractors.slice(0, 3)])
     return {
       type: 'fill-blank',
-      clue: '✍️',
+      clue: 'pen',
       prompt: 'Fill in the missing word from this Ayah:',
       translation: picked.blankPrompt,
       hint: `From Surah ${picked.surahName} (${picked.surahNumber}:${picked.ayahNumber})`,
@@ -341,14 +419,16 @@ function buildQuestionForMode(
   }
 
   if (mode === 'next-ayah') {
-    const withNext = AYAH_BANK.filter(
-      a => a.nextTranslation && a.nextDistractors && a.nextDistractors.length >= 3
+    const picked = takeFromPool(state, 'next', state.nextAyahs, a =>
+      state.usedAyahs.has(`${a.surahNumber}:${a.ayahNumber}`) ||
+      (avoidCrossModeSurahDupes && state.usedSurahs.has(a.surahNumber))
     )
-    const picked = shuffle(withNext)[idx % withNext.length]
+    state.usedAyahs.add(`${picked.surahNumber}:${picked.ayahNumber}`)
+    state.usedSurahs.add(picked.surahNumber)
     const options = shuffle([picked.nextTranslation!, ...picked.nextDistractors!.slice(0, 3)])
     return {
       type: 'next-ayah',
-      clue: '➡️',
+      clue: 'arrow',
       prompt: 'Which Ayah comes immediately next?',
       arabic: picked.arabic,
       translation: `"${picked.translation}"`,
@@ -360,7 +440,8 @@ function buildQuestionForMode(
   }
 
   if (mode === 'makki-madani') {
-    const target = shuffle(pool)[idx % pool.length]
+    const target = takeFromPool(state, 'pool', state.pool, s => state.usedSurahs.has(s.number))
+    state.usedSurahs.add(target.number)
     const options = ['Makki', 'Madani']
     return {
       type: 'makki-madani',
@@ -374,7 +455,13 @@ function buildQuestionForMode(
   }
 
   if (mode === 'prophet-story') {
-    const picked = shuffle(PROPHET_STORIES)[idx % PROPHET_STORIES.length]
+    const picked = takeFromPool(
+      state,
+      'prophets',
+      state.prophets,
+      avoidCrossModeSurahDupes ? p => state.usedSurahs.has(p.surahNumber) : undefined
+    )
+    state.usedSurahs.add(picked.surahNumber)
     const distractors = pickUniqueStrings(
       picked.surahName,
       allSurahs.map(s => s.name),
@@ -392,11 +479,14 @@ function buildQuestionForMode(
   }
 
   if (mode === 'order-number') {
-    const anchorIdx = Math.floor(Math.random() * (allSurahs.length - 1))
-    const anchor = allSurahs[anchorIdx]
-    const nextSurah = allSurahs[anchorIdx + 1]
     const askAfter = idx % 2 === 0
     if (askAfter) {
+      const anchorIdx = takeFromPool(state, 'anchors', state.anchors, aIdx =>
+        state.usedSurahs.has(allSurahs[aIdx + 1].number)
+      )
+      const anchor = allSurahs[anchorIdx]
+      const nextSurah = allSurahs[anchorIdx + 1]
+      state.usedSurahs.add(nextSurah.number)
       const distractors = pickUniqueStrings(
         nextSurah.name,
         allSurahs.map(s => s.name),
@@ -413,7 +503,8 @@ function buildQuestionForMode(
         explanation: `${nextSurah.name} is Surah #${nextSurah.number} ("${nextSurah.english}"), right after ${anchor.name} (#${anchor.number}).`,
       }
     }
-    const target = shuffle(pool)[idx % pool.length]
+    const target = takeFromPool(state, 'pool', state.pool, s => state.usedSurahs.has(s.number))
+    state.usedSurahs.add(target.number)
     const distractors = pickUniqueStrings(
       target.name,
       allSurahs.map(s => s.name),
@@ -435,11 +526,12 @@ function buildQuestionForMode(
     const variant = idx % 3
     if (variant === 0) {
       const makki = shuffle(allSurahs.filter(s => s.revelation === 'Makki')).slice(0, 3)
-      const madani = shuffle(allSurahs.filter(s => s.revelation === 'Madani'))[0]
+      const madani = takeFromPool(state, 'madani', state.madani, s => state.usedSurahs.has(s.number))
+      state.usedSurahs.add(madani.number)
       const options = shuffle([...makki.map(s => s.name), madani.name])
       return {
         type: 'odd-one-out',
-        clue: '⚖️',
+        clue: 'scale',
         prompt: 'Odd One Out: Which Surah is revealed differently from the other three?',
         hint: 'Think Makki vs. Madani',
         options,
@@ -449,11 +541,12 @@ function buildQuestionForMode(
     }
     if (variant === 1) {
       const juz30 = shuffle(allSurahs.filter(s => s.juz === 30)).slice(0, 3)
-      const other = shuffle(allSurahs.filter(s => s.juz < 28))[0]
+      const other = takeFromPool(state, 'nonJuz30', state.nonJuz30, s => state.usedSurahs.has(s.number))
+      state.usedSurahs.add(other.number)
       const options = shuffle([...juz30.map(s => s.name), other.name])
       return {
         type: 'odd-one-out',
-        clue: '🧭',
+        clue: 'compass',
         prompt: 'Odd One Out: Which Surah is NOT in Juz Amma (Juz 30)?',
         options,
         answer: options.indexOf(other.name),
@@ -461,11 +554,12 @@ function buildQuestionForMode(
       }
     }
     const animals = shuffle(allSurahs.filter(s => s.tags.includes('animals'))).slice(0, 3)
-    const nonAnimal = shuffle(allSurahs.filter(s => !s.tags.includes('animals')))[0]
+    const nonAnimal = takeFromPool(state, 'nonAnimals', state.nonAnimals, s => state.usedSurahs.has(s.number))
+    state.usedSurahs.add(nonAnimal.number)
     const options = shuffle([...animals.map(s => s.name), nonAnimal.name])
     return {
       type: 'odd-one-out',
-      clue: '🔍',
+      clue: 'search',
       prompt: 'Odd One Out: Which Surah is NOT named after an animal/creature?',
       options,
       answer: options.indexOf(nonAnimal.name),
@@ -474,7 +568,8 @@ function buildQuestionForMode(
   }
 
   // verse-count (alternates between verse count & English meaning)
-  const target = shuffle(pool)[idx % pool.length]
+  const target = takeFromPool(state, 'pool', state.pool, s => state.usedSurahs.has(s.number))
+  state.usedSurahs.add(target.number)
   if (idx % 2 === 0) {
     const offsets = shuffle([-12, -5, -2, 2, 4, 7, 11, 15]).filter(o => target.verses + o > 1)
     const wrongCounts = offsets.slice(0, 3).map(o => `${target.verses + o} verses`)
@@ -521,12 +616,16 @@ export function generateQuestions({
 }): QuizQuestion[] {
   const safeCount = Math.max(1, Math.min(50, Math.floor(count)))
   const pool = filterPool(sourceList, category)
+  const state = createGeneratorState(pool, sourceList)
   const results: QuizQuestion[] = []
+  const avoidCrossModeSurahDupes = mode === 'mixed'
 
   for (let i = 0; i < safeCount; i += 1) {
     const activeMode: QuizType =
       mode === 'mixed' ? ALL_QUIZ_TYPES[i % ALL_QUIZ_TYPES.length] : mode
-    results.push(buildQuestionForMode(activeMode, i, pool, sourceList))
+    results.push(
+      buildQuestionForMode(activeMode, i, state, sourceList, avoidCrossModeSurahDupes)
+    )
   }
 
   return results

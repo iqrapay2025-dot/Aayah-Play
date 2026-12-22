@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import { CreateQuizClient } from '@/components/CreateQuizClient'
 
 export const metadata: Metadata = {
-  title: 'Create Quiz Presentation',
+  title: 'Host a Quiz',
   description:
-    'Build live Surah trivia presentations by typing questions, uploading CSV/JSON decks, or generating randomized rounds from all 114 Surahs.',
+    "Configure and launch a live multiplayer Surah trivia room from our verified Qur'an database — pick quiz mode, topic, timer, and team settings.",
   alternates: {
     canonical: '/create',
   },
