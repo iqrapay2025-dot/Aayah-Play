@@ -23,11 +23,11 @@ const scheherazadeNew = Scheherazade_New({
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: 'Aayah Play — Live Multiplayer Surah Trivia',
+    default: 'Aayah Play — Live Interactive Quran Quizzes',
     template: '%s | Aayah Play',
   },
   description:
-    'Host interactive live Surah trivia sessions for classrooms, study circles, and family nights. Share a 6-digit code, reveal vote distributions, and track real-time leaderboards.',
+    'Turn Quran learning into live interactive quizzes for classrooms, study circles, and family nights. Play 11 quiz modes across all 114 Surahs with a 6-digit code, audio recitations, team play, and live leaderboards.',
   keywords: [
     'Aayah Play',
     'Surah trivia',
@@ -46,15 +46,15 @@ export const metadata: Metadata = {
     locale: 'en_US',
     url: '/',
     siteName: 'Aayah Play',
-    title: 'Aayah Play — Live Multiplayer Surah Trivia',
+    title: 'Aayah Play — Live Interactive Quran Quizzes',
     description:
-      'Turn Surah trivia into live competition with waiting rooms, 20-second speed rounds, vote distribution reveals, and animated leaderboards.',
+      'Turn Quran learning into live interactive quizzes with 11 modes across all 114 Surahs, waiting rooms, audio recitations, team play, and live leaderboards.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Aayah Play — Live Multiplayer Surah Trivia',
+    title: 'Aayah Play — Live Interactive Quran Quizzes',
     description:
-      'Host instant Surah trivia rooms with up to 50 players. No app download or sign-up required.',
+      'Turn Quran learning into live interactive quizzes with up to 50 players and 11 modes across all 114 Surahs. No app download or sign-up required.',
   },
   robots: {
     index: true,
@@ -76,7 +76,7 @@ const webAppJsonLd = {
   applicationCategory: 'EducationalApplication',
   operatingSystem: 'Web',
   description:
-    'Interactive multiplayer Surah trivia platform featuring live waiting rooms, 20-second rounds, vote distributions, and real-time leaderboards.',
+    'Turn Quran learning into live interactive quizzes with 11 modes across all 114 Surahs, waiting rooms, audio recitations, team play, and live leaderboards.',
   offers: {
     '@type': 'Offer',
     price: '0',

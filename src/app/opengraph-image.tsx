@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og'
 
-export const alt = 'aayahplay — Live Multiplayer Surah Trivia'
+export const alt = 'aayahplay — Live Interactive Quran Quizzes'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
@@ -60,7 +60,7 @@ export default function OpenGraphImage() {
                 color: '#101828',
               }}
             >
-              Turn Surah trivia into live competition.
+              Turn Quran learning into live interactive quizzes.
             </div>
             <div
               style={{
@@ -70,7 +70,7 @@ export default function OpenGraphImage() {
                 lineHeight: 1.4,
               }}
             >
-              Waiting rooms, live reactions, configurable timers, vote distribution bars, and rising leaderboards.
+              11 quiz modes across all 114 Surahs—audio recitations, verse clues, team play, and live leaderboards.
             </div>
           </div>
 
@@ -84,11 +84,11 @@ export default function OpenGraphImage() {
               color: '#101828',
             }}
           >
-            <span style={{ color: '#196CFF' }}>Up to 50 Players</span>
+            <span style={{ color: '#196CFF' }}>11 Quiz Modes</span>
             <span style={{ color: '#CBD5E1' }}>·</span>
-            <span style={{ color: '#0F9D7A' }}>No App Required</span>
+            <span style={{ color: '#0F9D7A' }}>Up to 50 Players</span>
             <span style={{ color: '#CBD5E1' }}>·</span>
-            <span style={{ color: '#FF5A5F' }}>Live Leaderboards</span>
+            <span style={{ color: '#FF5A5F' }}>No App Required</span>
           </div>
         </div>
       </div>

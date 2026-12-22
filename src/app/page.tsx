@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import { HomeClient } from '@/components/HomeClient'
 
 export const metadata: Metadata = {
-  title: 'Aayah Play — Live Multiplayer Surah Trivia',
+  title: 'Aayah Play — Live Interactive Quran Quizzes',
   description:
-    'Turn Surah trivia into live competition with waiting rooms, flat geometric avatars, 20-second speed rounds, vote distribution reveals, and animated leaderboards.',
+    'Turn Quran learning into live interactive quizzes with 11 modes across all 114 Surahs, waiting rooms, audio recitations, team play, and live leaderboards.',
   alternates: {
     canonical: '/',
   },
