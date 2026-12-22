@@ -54,12 +54,21 @@ async function loadExternalSurahsIfRequested(source?: string | null): Promise<Su
   }
 }
 
+function sanitizeExcludeKeys(input: unknown): string[] {
+  if (!Array.isArray(input)) return []
+  return input
+    .slice(0, 300)
+    .map(item => String(item ?? '').trim().slice(0, 64))
+    .filter(Boolean)
+}
+
 async function handleGenerate(
   req: Request,
   rawCount: number,
   rawCategory: GeneratorCategory,
   rawMode: GeneratorMode,
-  source: string | null
+  source: string | null,
+  excludeKeys: string[]
 ) {
   const rl = await checkRateLimit(req, 'questions_gen', 60, 600)
   if (!rl.allowed) {
@@ -74,13 +83,17 @@ async function handleGenerate(
   const mode: GeneratorMode = VALID_MODES.has(rawMode) ? rawMode : 'mixed'
 
   const sourceList = await loadExternalSurahsIfRequested(source)
-  const questions = generateQuestions({ count, category, mode, sourceList })
+  const questions = generateQuestions({ count, category, mode, sourceList, excludeKeys })
+  const questionKeys = questions
+    .map(q => q.key)
+    .filter((k): k is string => typeof k === 'string' && k.length > 0)
 
   captureServerEvent('deck_generated', 'generator', {
     count,
     category,
     mode,
     external_sync: source === 'alquran',
+    excluded_count: excludeKeys.length,
   })
 
   return Response.json({
@@ -89,28 +102,36 @@ async function handleGenerate(
     totalCombinations: 12000,
     category,
     mode,
+    questionKeys,
     questions,
   })
 }
 
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams
+  const rawExclude = sp.get('exclude')
+  const excludeKeys = rawExclude
+    ? sanitizeExcludeKeys(rawExclude.split(','))
+    : []
   return handleGenerate(
     req,
     Number(sp.get('count') ?? 10),
     (sp.get('category') ?? 'all') as GeneratorCategory,
     (sp.get('mode') ?? 'mixed') as GeneratorMode,
-    sp.get('source')
+    sp.get('source'),
+    excludeKeys
   )
 }
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}))
+  const excludeKeys = sanitizeExcludeKeys(body.excludeKeys)
   return handleGenerate(
     req,
     Number(body.count ?? 10),
     String(body.category ?? 'all') as GeneratorCategory,
     String(body.mode ?? 'mixed') as GeneratorMode,
-    typeof body.source === 'string' ? body.source : null
+    typeof body.source === 'string' ? body.source : null,
+    excludeKeys
   )
 }

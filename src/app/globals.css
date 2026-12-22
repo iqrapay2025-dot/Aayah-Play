@@ -361,3 +361,218 @@ body {
     scroll-behavior: auto;
   }
 }
+
+
+/* Seamless user-uploaded Arabic calligraphy strictly behind page cards & content */
+.calligraphy-bg {
+  position: relative;
+  isolation: isolate;
+}
+
+.calligraphy-bg::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url('/images/calligraphy-light.jpg');
+  background-repeat: repeat;
+  background-size: 420px auto;
+  opacity: 0.04;
+}
+
+.calligraphy-bg-dark::before {
+  background-image: url('/images/calligraphy-dark.jpg');
+  background-size: 460px auto;
+  opacity: 0.16;
+}
+
+body {
+  background-color: #FAF9F6;
+}
+
+
+/* ==================== SITE-WIDE DARK MODE ==================== */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #0B1120;
+  color: #F8FAFC;
+}
+
+html.dark .calligraphy-bg::before {
+  background-image: url('/images/calligraphy-dark.jpg');
+  background-size: 460px auto;
+  opacity: 0.22;
+}
+
+/* Surfaces */
+html.dark header {
+  background-color: rgba(11, 17, 32, 0.92);
+  border-color: #243244;
+}
+
+html.dark footer {
+  background-color: #0D1526;
+  border-color: #243244;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: #111827;
+}
+
+html.dark .bg-\[\#FAF9F6\] {
+  background-color: #0B1120;
+}
+
+html.dark .bg-\[\#F4F1EA\] {
+  background-color: #1E293B;
+}
+
+/* Borders */
+html.dark .border-\[\#E4E7EC\],
+html.dark .border-\[\#D0D5DD\],
+html.dark .border-\[\#CBD5E1\] {
+  border-color: #243244;
+}
+
+/* Soft tinted pills & callouts */
+html.dark .bg-\[\#EEF4FF\],
+html.dark .bg-\[\#EEF4FF\]\/60 {
+  background-color: rgba(25, 108, 255, 0.16);
+}
+
+html.dark .bg-\[\#D1FAE5\],
+html.dark .bg-\[\#D1FAE5\]\/45,
+html.dark .bg-\[\#D1FAE5\]\/50,
+html.dark .bg-\[\#D1FAE5\]\/55,
+html.dark .bg-\[\#D1FAE5\]\/60,
+html.dark .bg-\[\#D1FAE5\]\/85 {
+  background-color: rgba(15, 157, 122, 0.18);
+}
+
+html.dark .bg-\[\#FEF3C7\],
+html.dark .bg-\[\#FFFBEB\] {
+  background-color: rgba(245, 166, 35, 0.16);
+}
+
+html.dark .bg-\[\#FFE4DE\],
+html.dark .bg-\[\#FFF1F1\] {
+  background-color: rgba(255, 90, 95, 0.16);
+}
+
+html.dark .bg-\[\#EEF2FF\],
+html.dark .bg-\[\#EEF2FF\]\/50 {
+  background-color: rgba(79, 70, 229, 0.18);
+}
+
+/* Typography contrast */
+html.dark .text-\[\#101828\],
+html.dark .text-\[\#0B132B\] {
+  color: #F8FAFC;
+}
+
+html.dark .text-\[\#344054\],
+html.dark .text-\[\#475467\] {
+  color: #CBD5E1;
+}
+
+html.dark .text-\[\#667085\] {
+  color: #94A3B8;
+}
+
+html.dark .text-\[\#065F46\],
+html.dark .text-\[\#047857\] {
+  color: #6EE7B7;
+}
+
+html.dark .text-\[\#92400E\] {
+  color: #FCD34D;
+}
+
+html.dark .text-\[\#1E3A8A\] {
+  color: #93C5FD;
+}
+
+html.dark .text-\[\#B42318\] {
+  color: #FCA5A5;
+}
+
+/* Preserve dark ink on solid bright gold buttons/podium */
+html.dark .bg-\[\#F5A623\],
+html.dark .bg-\[\#F5A623\] * {
+  color: #101828;
+}
+
+/* Keep solid ink buttons distinct in dark mode */
+html.dark .bg-\[\#101828\].text-white {
+  background-color: #1E293B;
+  border-color: #334155;
+}
+
+/* Dark waiting room dots */
+html.dark .warm-dots {
+  background-color: #0D1526;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.18) 1px, transparent 1px);
+}
+
+/* Form inputs in dark mode */
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color: #F8FAFC;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748B;
+}
+
+/* Ensure white text stays crisp on solid dark/accent backgrounds */
+html.dark .text-white {
+  color: #FFFFFF;
+}
+
+
+/* Dark mode hover & focus contrast states */
+html.dark .hover\:bg-\[\#FAF9F6\]:hover,
+html.dark .hover\:bg-white:hover {
+  background-color: #1E293B;
+}
+
+html.dark .hover\:bg-\[\#EEF4FF\]:hover {
+  background-color: #172554;
+}
+
+html.dark .hover\:bg-\[\#FFF1F1\]:hover {
+  background-color: rgba(255, 90, 95, 0.22);
+}
+
+html.dark .hover\:text-\[\#101828\]:hover {
+  color: #FFFFFF;
+}
+
+html.dark .hover\:text-\[\#196CFF\]:hover,
+html.dark .hover\:text-\[\#155EEF\]:hover {
+  color: #60A5FA;
+}
+
+html.dark .hover\:text-\[\#D92D20\]:hover {
+  color: #FCA5A5;
+}
+
+html.dark .hover\:border-\[\#101828\]:hover {
+  border-color: #94A3B8;
+}
+
+html.dark .focus\:bg-white:focus,
+html.dark .focus\:bg-\[\#FAF9F6\]:focus {
+  background-color: #0F172A;
+}
+
+html.dark .bg-\[\#F5A623\]:hover {
+  color: #101828;
+}

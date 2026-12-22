@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320" fill="none">
+  <g opacity="0.025">
+  <g stroke="#475467" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Sweeping interlocking calligraphic ribbons -->
+    <path d="M-24 68 C22 18, 72 16, 108 62 C136 98, 122 146, 78 160 C44 170, 22 142, 46 112" stroke-width="11" opacity="0.92" />
+    <path d="M126 12 C164 46, 178 96, 152 136 C128 172, 168 198, 220 176 C264 156, 288 104, 260 60" stroke-width="9" opacity="0.88" />
+    <path d="M214 -16 C192 26, 212 72, 254 88 C294 102, 336 86, 344 54" stroke-width="10" opacity="0.82" />
+    <path d="M-18 228 C28 198, 86 206, 118 248 C144 282, 126 322, 86 336" stroke-width="10" opacity="0.86" />
+    <path d="M150 218 C118 258, 134 304, 184 312 C230 320, 262 280, 240 242 C222 212, 182 222, 176 254" stroke-width="11" opacity="0.9" />
+    <path d="M242 204 C280 226, 316 218, 340 192" stroke-width="8" opacity="0.8" />
+    <path d="M26 296 C66 268, 92 218, 66 178" stroke-width="6.5" opacity="0.72" />
+    <path d="M286 124 C252 152, 244 202, 272 246 C294 282, 322 292, 342 276" stroke-width="7.5" opacity="0.84" />
+    <path d="M98 112 C142 82, 198 84, 232 124 C254 150, 234 190, 196 196" stroke-width="6.5" opacity="0.75" />
+    <path d="M18 140 C58 176, 108 186, 154 166" stroke-width="5.5" opacity="0.65" />
+    <path d="M174 36 C214 58, 250 40, 274 4" stroke-width="6" opacity="0.74" />
+    <path d="M62 22 C88 64, 128 84, 166 72" stroke-width="5.5" opacity="0.68" />
+    <path d="M188 262 C226 298, 278 308, 326 286" stroke-width="6" opacity="0.7" />
+    <path d="M-10 156 C24 148, 52 124, 62 90" stroke-width="5" opacity="0.62" />
+    <path d="M282 14 C308 38, 316 74, 296 108" stroke-width="5.5" opacity="0.66" />
+    <!-- Vertical reed-pen alif accents -->
+    <path d="M118 28 C114 56, 118 88, 124 114" stroke-width="7" opacity="0.78" />
+    <path d="M204 128 C200 158, 206 188, 214 214" stroke-width="6.5" opacity="0.74" />
+    <path d="M46 218 C42 248, 48 276, 56 300" stroke-width="6.5" opacity="0.76" />
+    <path d="M294 212 C290 238, 294 264, 302 284" stroke-width="6" opacity="0.7" />
+    <path d="M158 264 C154 288, 160 310, 166 326" stroke-width="6" opacity="0.68" />
+    <!-- Diacritic sweeping marks (fatha / damma style) -->
+    <path d="M142 54 L164 42" stroke-width="4" opacity="0.7" />
+    <path d="M56 188 L76 176" stroke-width="4" opacity="0.7" />
+    <path d="M234 146 L254 134" stroke-width="4" opacity="0.68" />
+    <path d="M108 268 L130 256" stroke-width="4" opacity="0.66" />
+    <path d="M276 74 L294 64" stroke-width="3.5" opacity="0.65" />
+    <path d="M16 42 L34 32" stroke-width="3.5" opacity="0.65" />
+  </g>
+  <!-- Calligraphic nuqta (diamond dots) -->
+  <g fill="#475467" opacity="0.78">
+    <rect x="82" y="42" width="10" height="10" rx="1" transform="rotate(45 87 47)" />
+    <rect x="96" y="48" width="10" height="10" rx="1" transform="rotate(45 101 53)" />
+    <rect x="88" y="30" width="9" height="9" rx="1" transform="rotate(45 92.5 34.5)" />
+
+    <rect x="228" y="46" width="10" height="10" rx="1" transform="rotate(45 233 51)" />
+    <rect x="244" y="52" width="10" height="10" rx="1" transform="rotate(45 249 57)" />
+
+    <rect x="172" y="138" width="10" height="10" rx="1" transform="rotate(45 177 143)" />
+    <rect x="186" y="144" width="9" height="9" rx="1" transform="rotate(45 190.5 148.5)" />
+
+    <rect x="22" y="114" width="9" height="9" rx="1" transform="rotate(45 26.5 118.5)" />
+    <rect x="34" y="124" width="9" height="9" rx="1" transform="rotate(45 38.5 128.5)" />
+
+    <rect x="272" y="168" width="10" height="10" rx="1" transform="rotate(45 277 173)" />
+    <rect x="286" y="176" width="10" height="10" rx="1" transform="rotate(45 291 181)" />
+    <rect x="278" y="188" width="9" height="9" rx="1" transform="rotate(45 282.5 192.5)" />
+
+    <rect x="84" y="218" width="10" height="10" rx="1" transform="rotate(45 89 223)" />
+    <rect x="206" y="256" width="10" height="10" rx="1" transform="rotate(45 211 261)" />
+    <rect x="220" y="264" width="9" height="9" rx="1" transform="rotate(45 224.5 268.5)" />
+
+    <rect x="14" y="274" width="9" height="9" rx="1" transform="rotate(45 18.5 278.5)" />
+    <rect x="292" y="264" width="9" height="9" rx="1" transform="rotate(45 296.5 268.5)" />
+    <rect x="144" y="184" width="8" height="8" rx="1" transform="rotate(45 148 188)" />
+    <rect x="132" y="10" width="8" height="8" rx="1" transform="rotate(45 136 14)" />
+  </g>
+  </g>
+</svg>

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { formatRoomCode, writeSession } from '@/lib/game/session'
 
 type NavbarProps = {
@@ -17,6 +18,7 @@ const NAV_LINKS = [
   { href: '/create', label: 'Quizzes', desc: 'Pick quiz mode, topic & rules' },
   { href: '/how-to-play', label: 'How to Play', desc: 'Stages & scoring system' },
   { href: '/join', label: 'Join Room', desc: 'Enter code & pick avatar' },
+  { href: '/#pricing', label: 'Pricing', desc: 'Free & upcoming Pro plan' },
   { href: '/#faq', label: 'FAQ', desc: 'Common host & player questions' },
 ]
 
@@ -102,6 +104,12 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
                 )
               })}
               <Link
+                href="/#pricing"
+                className="nav-link text-sm font-semibold whitespace-nowrap text-[#475467] transition-colors hover:text-[#101828]"
+              >
+                Pricing
+              </Link>
+              <Link
                 href="/#faq"
                 className="nav-link text-sm font-semibold whitespace-nowrap text-[#475467] transition-colors hover:text-[#101828]"
               >
@@ -120,8 +128,9 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
             </div>
           )}
 
-          {/* Right Actions + MOBILE-ONLY Hamburger (md:hidden) */}
+          {/* Right Actions + Theme Toggle + MOBILE-ONLY Hamburger (md:hidden) */}
           <div className="flex items-center gap-2 sm:gap-2.5">
+            <ThemeToggle />
             {!inRoom ? (
               <>
                 <Link
@@ -130,14 +139,12 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
                 >
                   Join
                 </Link>
-                <button
-                  type="button"
-                  onClick={handleHost}
-                  disabled={creating}
-                  className="btn-slide hidden rounded-lg bg-[#196CFF] px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-[#155EEF] disabled:opacity-60 md:inline-flex md:px-5"
+                <Link
+                  href="/create"
+                  className="btn-slide hidden rounded-lg bg-[#196CFF] px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-[#155EEF] md:inline-flex md:px-5"
                 >
-                  {creating ? 'Creating…' : 'Host a Game'}
-                </button>
+                  Host a Game
+                </Link>
               </>
             ) : (
               <button
@@ -279,17 +286,16 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
           </div>
 
           <div className="border-t border-[#E4E7EC] p-5">
-            <button
-              type="button"
-              onClick={handleHost}
-              disabled={creating}
-              className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-5 py-3 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60"
+            <Link
+              href="/create"
+              onClick={() => setMenuOpen(false)}
+              className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-5 py-3 text-sm font-bold text-white hover:bg-[#155EEF]"
             >
-              <span>{creating ? 'Creating Room…' : 'Host a New Game'}</span>
+              <span>Host a Game</span>
               <span aria-hidden="true" className="btn-arrow">
                 →
               </span>
-            </button>
+            </Link>
           </div>
         </aside>
       </div>

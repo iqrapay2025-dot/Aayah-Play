@@ -7,6 +7,7 @@ import { FlatCheckIcon, FlatClueIcon } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
 import { trackEvent } from '@/lib/analytics/client'
+import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import { writeSession } from '@/lib/game/session'
 import { GeneratorCategory, GeneratorMode } from '@/lib/game/surahs'
 
@@ -15,7 +16,7 @@ type RoomSettings = {
   speedScoring: boolean
   showLeaderboard: boolean
   teamMode: boolean
-  teamCount: 2 | 3 | 4
+  teamCount: number
   allowLateJoin: boolean
 }
 
@@ -38,6 +39,7 @@ const MODE_TILES: {
   { mode: 'order-number', icon: 'compass', label: 'Surah Order', hint: 'Mushaf number sequence', accent: '#101828', tint: '#F4F1EA' },
   { mode: 'odd-one-out', icon: 'scale', label: 'Odd One Out', hint: 'Spot the outlier', accent: '#FF5A5F', tint: '#FFE4DE' },
   { mode: 'verse-count', icon: 'hourglass', label: 'Count & Meaning', hint: 'Verses & English name', accent: '#F5A623', tint: '#FEF3C7' },
+  { mode: 'type-answer', icon: 'pen', label: 'Type Answer', hint: 'Type the Surah name', accent: '#4F46E5', tint: '#EEF2FF' },
 ]
 
 type PreviewSample = {
@@ -148,6 +150,13 @@ const MODE_SAMPLES: Record<GeneratorMode, PreviewSample> = {
     options: ['30 verses', '25 verses', '35 verses', '42 verses'],
     answer: 0,
   },
+  'type-answer': {
+    clues: ['spider', 'mountain'],
+    prompt: 'Type the Surah name that matches these clues:',
+    hint: 'The frailest of houses',
+    options: ['Al-Ankabut'],
+    answer: 0,
+  },
 }
 
 const CATEGORIES: { value: GeneratorCategory; label: string; desc: string }[] = [
@@ -165,7 +174,7 @@ export function CreateQuizClient() {
 
   const [mode, setMode] = useState<GeneratorMode>('mixed')
   const [category, setCategory] = useState<GeneratorCategory>('all')
-  const [count, setCount] = useState<5 | 10 | 15 | 20>(10)
+  const [count, setCount] = useState<number>(10)
   const [settings, setSettings] = useState<RoomSettings>({
     seconds: 20,
     speedScoring: true,
@@ -189,7 +198,12 @@ export function CreateQuizClient() {
       const genRes = await fetch('/api/questions/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ count, category, mode }),
+        body: JSON.stringify({
+          count,
+          category,
+          mode,
+          excludeKeys: readRecentQuestionKeys(),
+        }),
       })
       const genData = await genRes.json().catch(() => ({}))
       if (!genRes.ok || !Array.isArray(genData.questions) || genData.questions.length === 0) {
@@ -213,6 +227,10 @@ export function CreateQuizClient() {
         return
       }
 
+      if (Array.isArray(genData.questionKeys)) {
+        recordRecentQuestionKeys(genData.questionKeys)
+      }
+
       trackEvent('host_game_launched', {
         mode,
         category,
@@ -232,7 +250,7 @@ export function CreateQuizClient() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAF9F6] text-[#101828]">
+    <div className="calligraphy-bg flex min-h-screen flex-col bg-[#FAF9F6] text-[#101828]">
       <Navbar />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -419,7 +437,22 @@ export function CreateQuizClient() {
               </div>
 
               {/* Answer Options */}
-              <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {mode === 'type-answer' ? (
+                <div className="mx-auto mt-6 max-w-md space-y-2.5">
+                  <div className="flex items-center gap-2 rounded-xl border-2 border-[#4F46E5] bg-[#EEF2FF]/50 px-4 py-3">
+                    <span className="flex-1 text-left text-sm font-bold text-[#101828]">
+                      Al-Ankabut
+                    </span>
+                    <span className="rounded-lg bg-[#4F46E5] px-3 py-1 text-xs font-extrabold text-white">
+                      Lock Answer
+                    </span>
+                  </div>
+                  <p className="text-center text-[11px] font-semibold text-[#667085]">
+                    Typo-tolerant matching — accepts Al-Ankabut, Al Ankabut, or Ankabut.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {activeSample.options.map((opt, idx) => {
                   const meta = OPTION_META[idx] ?? OPTION_META[0]
                   const isCorrect = activeSample.answer === idx
@@ -452,7 +485,8 @@ export function CreateQuizClient() {
                     </div>
                   )
                 })}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Mixed Mode Rotation Note */}
@@ -545,7 +579,7 @@ export function CreateQuizClient() {
               <span className="mb-2 block text-[11px] font-bold tracking-wider text-[#475467] uppercase">
                 Number of Questions
               </span>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-5 gap-2">
                 {([5, 10, 15, 20] as const).map(n => (
                   <button
                     key={n}
@@ -561,7 +595,24 @@ export function CreateQuizClient() {
                     {n}
                   </button>
                 ))}
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  aria-label="Custom number of questions"
+                  title="Custom number of questions (1–50)"
+                  value={count}
+                  onChange={e => {
+                    const n = parseInt(e.target.value, 10)
+                    if (!Number.isNaN(n)) setCount(Math.max(1, Math.min(50, n)))
+                  }}
+                  placeholder="1–50"
+                  className="w-full rounded-xl border-2 border-[#D0D5DD] bg-white px-2 py-3 text-center text-sm font-extrabold text-[#101828] tabular-nums focus:border-[#196CFF] focus:outline-none"
+                />
               </div>
+              <p className="mt-1 text-[10px] font-medium text-[#667085]">
+                Pick a preset or enter any custom number from 1 to 50.
+              </p>
             </div>
 
             {/* Timer */}
@@ -657,14 +708,14 @@ export function CreateQuizClient() {
             {/* Mode */}
             <div>
               <span className="mb-2 block text-[11px] font-bold tracking-wider text-[#475467] uppercase">
-                Mode
+                Mode (Solo or Custom Teams 2–12)
               </span>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-5 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setSettings(prev => ({ ...prev, teamMode: false }))}
                   aria-pressed={!settings.teamMode}
-                  className={`rounded-xl border-2 py-3 text-xs font-extrabold transition-colors sm:text-sm ${
+                  className={`rounded-xl border-2 py-3 text-xs font-extrabold transition-colors ${
                     !settings.teamMode
                       ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
                       : 'border-[#E4E7EC] bg-[#FAF9F6] text-[#101828] hover:border-[#FCA5A5]'
@@ -682,17 +733,46 @@ export function CreateQuizClient() {
                         setSettings(prev => ({ ...prev, teamMode: true, teamCount: n }))
                       }
                       aria-pressed={active}
-                      className={`rounded-xl border-2 py-3 text-xs font-extrabold transition-colors sm:text-sm ${
+                      className={`rounded-xl border-2 py-3 text-xs font-extrabold transition-colors ${
                         active
                           ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
                           : 'border-[#E4E7EC] bg-[#FAF9F6] text-[#101828] hover:border-[#FCA5A5]'
                       }`}
                     >
-                      {n} Teams
+                      {n}T
                     </button>
                   )
                 })}
+                <input
+                  type="number"
+                  min={2}
+                  max={12}
+                  aria-label="Custom number of teams"
+                  title="Custom number of teams (2–12)"
+                  value={settings.teamCount}
+                  onChange={e => {
+                    const n = parseInt(e.target.value, 10)
+                    if (!Number.isNaN(n)) {
+                      setSettings(prev => ({
+                        ...prev,
+                        teamMode: true,
+                        teamCount: Math.max(2, Math.min(12, n)),
+                      }))
+                    }
+                  }}
+                  placeholder="2–12"
+                  className={`w-full rounded-xl border-2 px-1.5 py-3 text-center text-xs font-extrabold tabular-nums focus:outline-none ${
+                    settings.teamMode && settings.teamCount > 4
+                      ? 'border-[#FF5A5F] bg-[#FFF1F1] text-[#D92D20]'
+                      : 'border-[#D0D5DD] bg-white text-[#101828] focus:border-[#FF5A5F]'
+                  }`}
+                />
               </div>
+              <p className="mt-1 text-[10px] font-medium text-[#667085]">
+                {settings.teamMode
+                  ? `Active: ${settings.teamCount} balanced teams.`
+                  : 'Playing solo — click 2T/3T/4T or type 2–12 for custom teams.'}
+              </p>
             </div>
 
             {/* Mid-Game Join */}

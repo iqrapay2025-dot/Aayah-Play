@@ -9,6 +9,8 @@ export interface GameStore {
   hexists(key: string, field: string): Promise<number>
   hsetnx(key: string, field: string, value: string | number): Promise<number>
   hincrby(key: string, field: string, increment: number): Promise<number>
+  hdel(key: string, ...fields: string[]): Promise<number>
+  del(...keys: string[]): Promise<number>
   expire(key: string, seconds: number): Promise<number>
 }
 
@@ -111,6 +113,28 @@ function createMemoryStore(): GameStore {
       const next = current + increment
       hash[field] = String(next)
       return next
+    },
+
+    async hdel(key: string, ...fields: string[]): Promise<number> {
+      const entry = readEntry(map, key)
+      if (!entry || entry.kind !== 'hash') return 0
+      const hash = entry.value as Record<string, string>
+      let removed = 0
+      for (const field of fields) {
+        if (Object.prototype.hasOwnProperty.call(hash, field)) {
+          delete hash[field]
+          removed += 1
+        }
+      }
+      return removed
+    },
+
+    async del(...keys: string[]): Promise<number> {
+      let removed = 0
+      for (const key of keys) {
+        if (map.delete(key)) removed += 1
+      }
+      return removed
     },
 
     async expire(key: string, seconds: number): Promise<number> {

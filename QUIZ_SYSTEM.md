@@ -34,6 +34,7 @@ flowchart LR
 | **114-Surah Engine** | `src/lib/game/surahs.ts` | Complete 114-Surah index, `getGlobalAyahNumber`, deduplicated question builder (`generateQuestions`), and `lookupSurahContext`. |
 | **Curated Verse & Story Bank** | `src/lib/game/ayah-bank.ts` | 30 multi-icon combos, 19 Ayah entries (13 with `nextTranslation` sequences), and 14 Prophet story clues. |
 | **Storage Layer** | `src/lib/game/store.ts` | Upstash Redis REST client when env vars exist; automatic global in-memory `Map` fallback otherwise. |
+| **Cross-Game History** | `src/lib/game/history.ts` | Stores up to 150 recently played question keys in `localStorage` (`aayahplay_recent_qkeys`) to avoid repeats across back-to-back games. |
 | **Session & Teams** | `src/lib/game/session.ts` | `TEAMS` metadata (`cobalt`, `coral`, `emerald`, `marigold`), code formatting, and dual `sessionStorage` + `localStorage` persistence (2-hour TTL). |
 | **Sound Engine** | `src/lib/game/sound.ts` | Web Audio API cues (`playTick`, `playLockIn`, `playReveal`, `playFanfare`) with `localStorage` mute toggle. |
 | **Rate Limiter** | `src/lib/game/ratelimit.ts` | Store-backed request throttling for create, join, react, and generate endpoints. |
@@ -100,10 +101,10 @@ Questions are built in `src/lib/game/surahs.ts` using the 114-Surah index (`SURA
 | `odd-one-out` | `SURAHS` (114) | `scale`, `compass`, or `search` icon + 3-vs-1 prompt (Makki/Madani, Juz 30, or Animals) | 4 Surahs | Explanation naming the outlier |
 | `verse-count` | `SURAHS` (114) | Surah icon + alternates between verse count and English meaning | 4 counts or 4 English names | Surah metadata summary |
 
-### Within-Game Deduplication
-- `createGeneratorState(pool, allSurahs)` shuffles each candidate list **once** before the loop (`combos`, `ayahs`, `nextAyahs`, `prophets`, `pool`, `anchors`, `madani`, `nonJuz30`, `nonAnimals`).
-- `takeFromPool()` advances a per-pool cursor and skips entries already present in `usedSurahs` and `usedAyahs` (`${surahNumber}:${ayahNumber}`).
-- In `mixed` mode (`avoidCrossModeSurahDupes = true`), different question types avoid repeating the same Surah as well as the same Ayah within one game.
+### Cross-Game & Within-Game Deduplication
+- **Deterministic question keys**: Every generated question carries a `key` (e.g. `multi-icon:105`, `ayah-clue:2:255`, `makki-madani:18`, `order-number:after:104`, `odd-one-out:0:2`, `verse-count:count:67`).
+- **Within-game uniqueness**: `createGeneratorState(pool, allSurahs, excludeSet)` shuffles each candidate list **once** before the loop and `takeFromPool()` skips entries already in `usedSurahs` and `usedAyahs` (`${surahNumber}:${ayahNumber}`). In `mixed` mode, cross-mode Surah repeats are also avoided.
+- **Cross-game uniqueness**: `src/lib/game/history.ts` stores up to `150` recently played `questionKeys` in `localStorage` (`aayahplay_recent_qkeys`). All 3 launchers (`CreateQuizClient`, `HomeClient` presets, and `handleHostNew` on `/play/[code]`) send `excludeKeys` to `/api/questions/generate`. `prioritizeUnseen()` orders shuffled unseen items ahead of previously seen items, so back-to-back games avoid repeats until a pool is exhausted.
 - Entries only wrap around if `count` exceeds the size of the filtered pool.
 
 ### Audio & External Sync
@@ -141,8 +142,24 @@ stateDiagram-v2
 | `game:{code}:pts{q}` | Hash | `playerId -> points earned on round q` |
 | `game:{code}:times{q}` | Hash | `playerId -> response time in ms` (correct answers only, used to compute `fastestId`) |
 
-### Polling, Stage Transitions & Rate Limits
-- **Polling**: Clients call `GET /api/game?code={code}&playerId={id}` every `1,200ms`.
+### Polling, Caching & Rate Limits
+- **Adaptive polling**: Clients call `GET /api/game?code={code}&playerId={id}` at **1.5s** during `question`, **2.2s** during `lobby` / `reveal` / `leaderboard`, and **stop polling completely** on `finished` or while `document.hidden` is true (immediately refetching on `visibilitychange`).
+- **Room metadata endpoint (`?meta=1`)**: `/join` calls `GET /api/game?code={code}&meta=1` as soon as 6 digits are entered (reusing the in-memory cache when warm, otherwise 1 Redis `GET`). The team selector only renders when `teamMode === true` and displays strictly `TEAMS.slice(0, teamCount)`.
+- **1s in-process snapshot cache** (`ROOM_CACHE_TTL_MS = 1000`, capped at 200 rooms): `GET /api/game` shares one fetched room snapshot across concurrent pollers within 1 second while computing `now`, `effectivePhase`, `left`, `reactions`, and per-player `myRound` dynamically. Every `POST` mutation (`create`, `settings`, `react`, `join`, `end_timer`, `next`, `answer`) calls `invalidateRoomCache(code)` immediately, and cache is bypassed if the timer crosses into `reveal`.
+- **Trimmed parallel Redis reads**: Cache misses fetch hashes in parallel (`Promise.all`) while skipping `:teams` when `!teamMode`, skipping `:prevScores` in `lobby`/`question`, skipping `:times{q}` before `reveal`, and deriving `answered` from `Object.keys(answersMap).length` (removing the duplicate `hlen`).
+
+#### Redis Command Budget — Full 50-Player Room (+1 Host = 51 Clients)
+
+| Metric | Before | After (single-instance steady state) |
+| --- | --- | --- |
+| Poll interval | Fixed `1.2s` (even on `finished` / hidden tabs) | `1.5s` (`question`) · `2.2s` (`lobby`/`reveal`/`leaderboard`) · `0` (`finished`/hidden) |
+| HTTP `GET` rate | `~42.5 req/sec` (`2,550/min`) | `~23–34 req/sec` (0 when finished/hidden) |
+| Redis cmds per uncached `GET` | `9` (`question`) · `10` (`reveal`) | `6–7` (`question`) · `8–9` (`reveal`) · `4–5` (`lobby`) |
+| Steady-state Redis load (`question`) | **`~383 cmd/sec` (`~22,950 cmd/min`)** | **`~6–7 cmd/sec` (`~400 cmd/min`)** |
+| 10-minute full-room match | **`~230,000` cmds** (plus endless post-game polling) | **`~5,000–15,000` cmds** (including mutation invalidations; 0 post-game) |
+
+> On multi-instance serverless deployments (e.g., multiple Vercel Lambda instances), the 1s snapshot cache is per-instance, so peak savings scale with instance sharing — while skipped hashes, removed `hlen`, slower adaptive polling, hidden-tab pause, and `finished` shutdown still apply everywhere.
+
 - **Server-side answer hiding**: `question.answer`, `question.counts`, `question.context`, and `fastestId` are `null` until `effectivePhase` is `reveal` or `leaderboard`.
 - **Stage transitions**: When `${phase}-${q}` changes, `/play/[code]` waits `190ms` with `exiting = true` before swapping `rendered` state to keep transitions smooth.
 - **Auto-reveal**:
@@ -237,6 +254,4 @@ Rendered by `src/components/MentimeterLeaderboard.tsx` (top 10 players, plus a p
 ## 7. Known Limitations & Recommended Next Steps
 
 1. **Ayah bank size**: `SURAHS` covers all 114 Surahs, but `AYAH_BANK` currently holds 19 curated verses (13 with `nextTranslation` pairs), `MULTI_ICON_COMBOS` holds 30, and `PROPHET_STORIES` holds 14. Expanding to a verified Qur'an verse dataset/API (Uthmani Arabic + Sahih International translation) will unlock thousands of Ayah-level questions.
-2. **Cross-game repeat tracking**: Deduplication guarantees zero repeats *within a single game*, but separate games launched back-to-back can still draw the same verses. Persisting recently used question IDs in Redis or host session storage would solve cross-game repeats.
-3. **Standalone `/join` team selector**: `src/components/JoinClient.tsx` shows all 4 team pills before contacting the room (unlike the inline join inside `/play/[code]`, which slices by `teamCount`). The server safely clamps out-of-range picks into the room's active teams on join, but fetching room metadata by code on `/join` would make the UI match exactly.
-4. **Polling vs. real-time push**: Rooms currently sync via 1.2s HTTP polling (`GET /api/game`). This works reliably on serverless hosting without persistent sockets, though moving to SSE/WebSockets later would reduce reveal latency even further.
+2. **Polling vs. real-time push**: Rooms now use adaptive HTTP polling (1.5s–2.2s, paused when hidden, stopped on `finished`) with a 1s server snapshot cache. This keeps Upstash Redis usage low on serverless hosting, though moving to SSE/WebSockets or Redis Pub/Sub later would reduce reveal latency even further and scale identically across many serverless instances.

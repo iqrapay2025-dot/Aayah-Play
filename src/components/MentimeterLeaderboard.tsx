@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { PlayerAvatar } from '@/components/Avatars'
-import { FlatCrownIcon, FlatFastIcon } from '@/components/FlatIcons'
+import { FlatCrownIcon, FlatFastIcon, FlatReactionIcon } from '@/components/FlatIcons'
 import { TeamId } from '@/lib/game/session'
 
 export type LeaderboardEntry = {
@@ -13,6 +13,10 @@ export type LeaderboardEntry = {
   score: number
   prevScore: number
   delta: number
+  streak?: number
+  bestStreak?: number
+  correctCount?: number
+  avgTimeSec?: number | null
 }
 
 export type TeamLeaderboardEntry = {
@@ -25,16 +29,9 @@ export type TeamLeaderboardEntry = {
   members: number
 }
 
-const ROW_HEIGHT = 78
-const ROW_GAP = 10
-const SLOT = ROW_HEIGHT + ROW_GAP
-
 /**
- * Authentic 4-beat Mentimeter animated leaderboard:
- * 1. T+0.0s: Baseline positions sorted by previous scores
- * 2. T+0.55s: Two-stage bar growth (base + gain segment) & rolling number count-up
- * 3. T+1.35s: Smooth vertical translateY rank-overtake glide to new standings
- * 4. T+1.75s: #1 tilted crown highlight, rank carets, and Fastest Responder badge
+ * Authentic 4-beat Mentimeter animated leaderboard with optional compact
+ * single-viewport fullscreen mode, streak badges, and round progress period.
  */
 export function MentimeterLeaderboard({
   board,
@@ -42,17 +39,30 @@ export function MentimeterLeaderboard({
   myId,
   teamMode,
   teamBoard,
+  compact = false,
+  isDark = false,
+  roundIndex = 0,
+  totalRounds = 1,
 }: {
   board: LeaderboardEntry[]
   fastestId?: string | null
   myId?: string
   teamMode?: boolean
   teamBoard?: TeamLeaderboardEntry[]
+  compact?: boolean
+  isDark?: boolean
+  roundIndex?: number
+  totalRounds?: number
 }) {
   const [stage, setStage] = useState<'baseline' | 'grow' | 'reorder' | 'highlight'>('baseline')
   const [tickProgress, setTickProgress] = useState(0)
 
-  const top = useMemo(() => board.slice(0, 10), [board])
+  const rowHeight = compact ? 54 : 76
+  const rowGap = compact ? 7 : 10
+  const slot = rowHeight + rowGap
+  const maxVisible = compact ? 6 : 10
+
+  const top = useMemo(() => board.slice(0, maxVisible), [board, maxVisible])
   const maxScore = useMemo(
     () => Math.max(1000, ...top.map(p => p.score)),
     [top]
@@ -75,14 +85,14 @@ export function MentimeterLeaderboard({
     setStage('baseline')
     setTickProgress(0)
 
-    const tGrow = setTimeout(() => setStage('grow'), 480)
-    const tReorder = setTimeout(() => setStage('reorder'), 1350)
-    const tHighlight = setTimeout(() => setStage('highlight'), 1750)
+    const tGrow = setTimeout(() => setStage('grow'), 420)
+    const tReorder = setTimeout(() => setStage('reorder'), 1250)
+    const tHighlight = setTimeout(() => setStage('highlight'), 1650)
 
     let raf = 0
     const tRollStart = setTimeout(() => {
       const start = performance.now()
-      const dur = 820
+      const dur = 800
       const step = (now: number) => {
         const p = Math.min(1, (now - start) / dur)
         const eased = 1 - Math.pow(1 - p, 3)
@@ -90,7 +100,7 @@ export function MentimeterLeaderboard({
         if (p < 1) raf = requestAnimationFrame(step)
       }
       raf = requestAnimationFrame(step)
-    }, 480)
+    }, 420)
 
     return () => {
       clearTimeout(tGrow)
@@ -99,37 +109,46 @@ export function MentimeterLeaderboard({
       clearTimeout(tRollStart)
       if (raf) cancelAnimationFrame(raf)
     }
-  }, [top.length])
+  }, [top.length, roundIndex])
 
   const myRank = myId ? board.findIndex(p => p.id === myId) + 1 : 0
   const myEntry = myId ? board.find(p => p.id === myId) : undefined
   const isReordered = stage === 'reorder' || stage === 'highlight'
   const showGrowth = stage === 'grow' || isReordered
   const showHighlight = stage === 'highlight'
-  const totalHeight = Math.max(ROW_HEIGHT, top.length * SLOT - ROW_GAP)
+  const totalHeight = Math.max(rowHeight, top.length * slot - rowGap)
+  const periodPct =
+    totalRounds > 0 ? Math.min(100, Math.round(((roundIndex + 1) / totalRounds) * 100)) : 0
 
   return (
-    <div className="space-y-5">
+    <div className={compact ? 'flex min-h-0 flex-1 flex-col gap-2.5' : 'space-y-4'}>
       {/* Team Standings when Team Mode is active */}
       {teamMode && teamBoard && teamBoard.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div
+          className={`grid gap-2 ${
+            teamBoard.length === 2
+              ? 'grid-cols-2'
+              : teamBoard.length === 3
+                ? 'grid-cols-3'
+                : 'grid-cols-2 sm:grid-cols-4'
+          }`}
+        >
           {teamBoard.map((tb, idx) => (
             <div
               key={tb.id}
-              className="rounded-xl border border-[#E4E7EC] bg-white p-4 text-center"
+              className={`rounded-xl border text-center ${
+                compact ? 'px-3 py-2' : 'p-3.5'
+              } ${isDark ? 'border-white/15 bg-white/10 text-white' : 'border-[#E4E7EC] bg-white text-[#101828]'}`}
               style={{ borderTopWidth: '4px', borderTopColor: tb.color }}
             >
               <p
-                className="text-[11px] font-bold tracking-wider uppercase"
-                style={{ color: tb.text }}
+                className="text-[10px] font-bold tracking-wider uppercase"
+                style={{ color: isDark ? '#F8FAFC' : tb.text }}
               >
                 #{idx + 1} · {tb.label}
               </p>
-              <p className="mt-1 text-xl font-extrabold text-[#101828] tabular-nums">
+              <p className={`${compact ? 'text-base' : 'mt-0.5 text-xl'} font-extrabold tabular-nums`}>
                 {tb.score.toLocaleString()} pts
-              </p>
-              <p className="text-[11px] font-medium text-[#667085]">
-                {tb.members} {tb.members === 1 ? 'player' : 'players'}
               </p>
             </div>
           ))}
@@ -137,11 +156,38 @@ export function MentimeterLeaderboard({
       )}
 
       {/* Main Mentimeter Animated Bar Leaderboard */}
-      <div className="rounded-2xl border border-[#E4E7EC] bg-white p-4 sm:p-6">
-        <div
-          className="relative w-full"
-          style={{ height: `${totalHeight}px` }}
-        >
+      <div
+        className={`rounded-2xl border ${compact ? 'p-3 sm:p-4' : 'p-4 sm:p-6'} ${
+          isDark
+            ? 'border-white/15 bg-white/5 text-white'
+            : 'border-[#E4E7EC] bg-white text-[#101828]'
+        }`}
+      >
+        {/* Mentimeter Period Progress Strip */}
+        <div className={`${compact ? 'mb-2.5' : 'mb-4'} flex items-center gap-3`}>
+          <span
+            className={`shrink-0 text-[10px] font-extrabold tracking-wider uppercase ${
+              isDark ? 'text-white/75' : 'text-[#667085]'
+            }`}
+          >
+            Period · Round {roundIndex + 1} / {totalRounds}
+          </span>
+          <div className={`h-1.5 flex-1 overflow-hidden rounded-full ${isDark ? 'bg-white/15' : 'bg-[#E4E7EC]'}`}>
+            <div
+              className="h-full rounded-full bg-[#196CFF] transition-[width] duration-700"
+              style={{ width: `${periodPct}%` }}
+            />
+          </div>
+          <span
+            className={`shrink-0 text-[10px] font-extrabold tabular-nums ${
+              isDark ? 'text-white/75' : 'text-[#667085]'
+            }`}
+          >
+            {periodPct}%
+          </span>
+        </div>
+
+        <div className="relative w-full" style={{ height: `${totalHeight}px` }}>
           {top.map(p => {
             const oldRank = prevRankMap.get(p.id) ?? 0
             const newRank = newRankMap.get(p.id) ?? 0
@@ -180,88 +226,101 @@ export function MentimeterLeaderboard({
               <div
                 key={p.id}
                 style={{
-                  height: `${ROW_HEIGHT}px`,
-                  transform: `translateY(${displayRank * SLOT}px)`,
+                  height: `${rowHeight}px`,
+                  transform: `translateY(${displayRank * slot}px)`,
                 }}
-                className={`rank-glide absolute inset-x-0 top-0 flex items-center gap-2.5 rounded-xl border px-3 sm:gap-3.5 sm:px-4 ${
+                className={`rank-glide absolute inset-x-0 top-0 flex items-center rounded-xl border ${
+                  compact ? 'gap-2 px-2.5 sm:px-3' : 'gap-2.5 px-3 sm:gap-3.5 sm:px-4'
+                } ${
                   isMe
-                    ? 'border-[#196CFF] bg-[#EEF4FF]'
+                    ? 'border-[#196CFF] bg-[#EEF4FF] text-[#101828]'
                     : isLeader && showHighlight
-                      ? 'border-[#F5A623] bg-[#FFFBEB]'
-                      : 'border-[#E4E7EC] bg-[#FAF9F6]'
+                      ? isDark
+                        ? 'border-[#F5A623] bg-[#F5A623]/15 text-white'
+                        : 'border-[#F5A623] bg-[#FFFBEB] text-[#101828]'
+                      : isDark
+                        ? 'border-white/10 bg-white/8 text-white'
+                        : 'border-[#E4E7EC] bg-[#FAF9F6] text-[#101828]'
                 }`}
               >
-                {/* Rank Badge + Crown for #1 */}
-                <div className="relative flex w-8 shrink-0 flex-col items-center justify-center sm:w-10">
+                {/* Rank Badge + Crown */}
+                <div className="relative flex w-7 shrink-0 flex-col items-center justify-center sm:w-9">
                   {isLeader && showHighlight && (
-                    <span className="animate-crown absolute -top-4 text-[#D97706]">
-                      <FlatCrownIcon className="h-4 w-4 sm:h-5 sm:w-5" />
+                    <span className="animate-crown absolute -top-3.5 text-[#D97706]">
+                      <FlatCrownIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                     </span>
                   )}
                   <span
-                    className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-extrabold tabular-nums sm:h-8 sm:w-8 ${
+                    className={`flex items-center justify-center rounded-lg text-xs font-extrabold tabular-nums ${
+                      compact ? 'h-6 w-6' : 'h-7 w-7 sm:h-8 sm:w-8'
+                    } ${
                       newRank === 0
                         ? 'bg-[#F5A623] text-[#101828]'
                         : newRank === 1
                           ? 'bg-[#196CFF] text-white'
                           : newRank === 2
                             ? 'bg-[#FF5A5F] text-white'
-                            : 'bg-white text-[#101828] border border-[#E4E7EC]'
+                            : isDark
+                              ? 'border border-white/20 bg-white/10 text-white'
+                              : 'border border-[#E4E7EC] bg-white text-[#101828]'
                     }`}
                   >
                     {displayRank + 1}
                   </span>
                 </div>
 
-                <PlayerAvatar avatarId={p.avatar} size="sm" />
+                <PlayerAvatar avatarId={p.avatar} size={compact ? 'xs' : 'sm'} />
 
                 {/* Name + Two-Stage Score Bar */}
                 <div className="min-w-0 flex-1">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-                      <span className="truncate text-sm font-extrabold text-[#101828] sm:text-base">
+                  <div className={`${compact ? 'mb-1' : 'mb-1.5'} flex items-center justify-between gap-2`}>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className={`truncate font-extrabold ${compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'}`}>
                         {p.name}
                       </span>
                       {isMe && (
-                        <span className="hidden rounded-full bg-[#196CFF] px-2 py-0.5 text-[10px] font-bold text-white uppercase sm:inline">
+                        <span className="hidden rounded-full bg-[#196CFF] px-2 py-0.5 text-[9px] font-bold text-white uppercase sm:inline">
                           You
                         </span>
                       )}
+                      {(p.streak ?? 0) >= 2 && showHighlight && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400E]">
+                          <FlatReactionIcon id="flame" className="h-3 w-3" />
+                          {p.streak}
+                        </span>
+                      )}
                       {isFastest && showHighlight && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#101828] px-2 py-0.5 text-[10px] font-bold text-[#F5A623] uppercase">
-                          <FlatFastIcon className="h-3 w-3" />
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#101828] px-1.5 py-0.5 text-[9px] font-bold text-[#F5A623] uppercase">
+                          <FlatFastIcon className="h-2.5 w-2.5" />
                           <span className="hidden sm:inline">Fastest</span>
                         </span>
                       )}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5 tabular-nums sm:gap-2">
+                    <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
                       {showHighlight && rankDelta !== 0 && (
                         <span
                           className={`text-[11px] font-extrabold ${
-                            rankDelta > 0 ? 'text-[#0F9D7A]' : 'text-[#D92D20]'
+                            rankDelta > 0 ? 'text-[#0F9D7A]' : 'text-[#FF5A5F]'
                           }`}
                         >
                           {rankDelta > 0 ? `▲${rankDelta}` : `▼${Math.abs(rankDelta)}`}
                         </span>
                       )}
                       {showGrowth && p.delta > 0 && (
-                        <span className="rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[11px] font-extrabold text-[#047857]">
+                        <span className="rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#047857]">
                           +{p.delta}
                         </span>
                       )}
-                      <span className="text-sm font-extrabold text-[#101828] sm:text-base">
+                      <span className={`font-extrabold ${compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'}`}>
                         {displayedScore.toLocaleString()}
                       </span>
                     </div>
                   </div>
 
                   {/* Dual-Segment Bar: Baseline + Growth */}
-                  <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#E4E7EC]">
-                    <div
-                      className={`bar-animate h-full ${barBaseColor}`}
-                      style={{ width: `${basePct}%` }}
-                    />
+                  <div className={`flex w-full overflow-hidden rounded-full ${compact ? 'h-2' : 'h-3'} ${isDark ? 'bg-white/15' : 'bg-[#E4E7EC]'}`}>
+                    <div className={`bar-animate h-full ${barBaseColor}`} style={{ width: `${basePct}%` }} />
                     <div
                       className={`bar-animate h-full ${gainColor}`}
                       style={{ width: `${showGrowth ? gainPct : 0}%` }}
@@ -273,17 +332,17 @@ export function MentimeterLeaderboard({
           })}
         </div>
 
-        {/* Outside Top 10 Personal Callout */}
-        {myEntry && myRank > 10 && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-[#196CFF] bg-[#EEF4FF] px-4 py-3">
-            <div className="flex items-center gap-3">
-              <span className="text-sm font-extrabold text-[#196CFF] tabular-nums">
+        {/* Outside Top Visible Callout */}
+        {myEntry && myRank > maxVisible && (
+          <div className="mt-3 flex items-center justify-between rounded-xl border border-[#196CFF] bg-[#EEF4FF] px-3.5 py-2 text-[#101828]">
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-extrabold text-[#196CFF] tabular-nums">
                 #{myRank}
               </span>
               <PlayerAvatar avatarId={myEntry.avatar} size="xs" />
-              <span className="text-sm font-bold text-[#101828]">{myEntry.name} (You)</span>
+              <span className="text-xs font-bold">{myEntry.name} (You)</span>
             </div>
-            <span className="text-sm font-extrabold text-[#101828] tabular-nums">
+            <span className="text-xs font-extrabold tabular-nums">
               {myEntry.score.toLocaleString()} pts
             </span>
           </div>

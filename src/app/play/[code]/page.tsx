@@ -1,11 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { AvatarId, AvatarPicker, PlayerAvatar, getRandomAvatar } from '@/components/Avatars'
-import { ConfettiBurst } from '@/components/ConfettiBurst'
 import {
   FLAT_REACTIONS,
   FlatCheckIcon,
@@ -17,14 +16,25 @@ import {
   FlatUsersIcon,
 } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
-import { MentimeterLeaderboard } from '@/components/MentimeterLeaderboard'
+import {
+  LeaderboardEntry,
+  MentimeterLeaderboard,
+  TeamLeaderboardEntry,
+} from '@/components/MentimeterLeaderboard'
+import {
+  MentimeterWinners,
+  MissedQuestionItem,
+  RoomStats,
+} from '@/components/MentimeterWinners'
 import { Navbar } from '@/components/Navbar'
+import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import {
   RoomSession,
   TEAMS,
   TeamId,
   clearSession,
   formatRoomCode,
+  getActiveTeams,
   readSession,
   writeSession,
 } from '@/lib/game/session'
@@ -37,26 +47,19 @@ import {
   readSoundPref,
   writeSoundPref,
 } from '@/lib/game/sound'
+import { PRESENTER_THEMES, PresenterThemeId, getTheme } from '@/lib/game/themes'
 
-type Phase = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'finished'
+type Phase = 'lobby' | 'countdown' | 'question' | 'reveal' | 'leaderboard' | 'finished'
 
 type RoomSettings = {
   seconds: 10 | 15 | 20 | 30
   speedScoring: boolean
   showLeaderboard: boolean
   teamMode: boolean
-  teamCount?: 2 | 3 | 4
+  teamCount?: number
   allowLateJoin: boolean
-}
-
-type TeamBoardEntry = {
-  id: TeamId
-  label: string
-  color: string
-  soft: string
-  text: string
-  score: number
-  members: number
+  theme?: PresenterThemeId
+  hideResults?: boolean
 }
 
 type ReactionItem = {
@@ -65,22 +68,15 @@ type ReactionItem = {
   at: number
 }
 
-type BoardEntry = {
-  id: string
-  name: string
-  avatar: string
-  team?: TeamId | null
-  score: number
-  prevScore: number
-  delta: number
-}
-
 type GameState = {
   title?: string
   q: number
   phase: Phase
   total: number
   left: number
+  countdownLeft?: number
+  roundSeconds?: number
+  extraSeconds?: number
   answered: number
   settings: RoomSettings
   reactions: ReactionItem[]
@@ -97,32 +93,15 @@ type GameState = {
     answer: number | null
     counts: number[] | null
     context?: string | null
+    hostAnswer?: string
+    hostContext?: string | null
   } | null
-  myRound: {
-    choice: number | null
-    points: number
-    correct: boolean
-  } | null
+  myRound: { choice: number | null; points: number; correct: boolean } | null
   fastestId?: string | null
-  board: BoardEntry[]
-  teamBoard?: TeamBoardEntry[]
-}
-
-const DANCE_CLASSES = ['dance-hop', 'dance-sway', 'dance-orbit', 'dance-bounce']
-
-function getDanceSpot(index: number, total: number): { left: string; top: string } {
-  const cols = total <= 2 ? 2 : total <= 6 ? 3 : 4
-  const rows = Math.max(1, Math.ceil(total / cols))
-  const col = index % cols
-  const row = Math.floor(index / cols)
-  const cellW = 100 / cols
-  const cellH = 100 / rows
-  const jitterX = (((index * 37) % 15) - 7)
-  const jitterY = (((index * 53) % 13) - 6)
-  return {
-    left: `${Math.max(10, Math.min(86, col * cellW + cellW / 2 + jitterX))}%`,
-    top: `${Math.max(16, Math.min(82, row * cellH + cellH / 2 + jitterY))}%`,
-  }
+  board: LeaderboardEntry[]
+  teamBoard?: TeamLeaderboardEntry[]
+  roomStats?: RoomStats | null
+  missedQuestions?: MissedQuestionItem[] | null
 }
 
 const OPTION_STYLES = [
@@ -132,10 +111,27 @@ const OPTION_STYLES = [
   { letter: 'D', badge: 'bg-[#F5A623] text-[#101828]', bar: 'bg-[#F5A623]' },
 ]
 
-export default function PlayRoomPage() {
-  const params = useParams<{ code: string }>()
+const DANCE_CLASSES = ['dance-hop', 'dance-sway', 'dance-orbit', 'dance-bounce']
+
+function getDanceSpot(idx: number, total: number): { left: string; top: string } {
+  if (total <= 1) return { left: '50%', top: '48%' }
+  const angle = (idx / total) * Math.PI * 2 - Math.PI / 2 + (idx % 2 === 0 ? 0.14 : -0.1)
+  const rx = total <= 4 ? 26 : 36
+  const ry = total <= 4 ? 22 : 31
+  const jitterX = ((idx * 17) % 9) - 4
+  const jitterY = ((idx * 23) % 7) - 3
+  return {
+    left: `${Math.max(12, Math.min(88, 50 + Math.cos(angle) * rx + jitterX))}%`,
+    top: `${Math.max(18, Math.min(82, 50 + Math.sin(angle) * ry + jitterY))}%`,
+  }
+}
+
+function PlayRoomInner() {
+  const { code } = useParams<{ code: string }>()
+  const rawCode = String(code ?? '').replace(/\D/g, '').slice(0, 6)
   const router = useRouter()
-  const rawCode = String(params?.code ?? '').replace(/\D/g, '').slice(0, 6)
+  const searchParams = useSearchParams()
+  const remoteParam = searchParams.get('remote')?.trim() || ''
 
   const [session, setSession] = useState<RoomSession | null>(null)
   const [hydrated, setHydrated] = useState(false)
@@ -147,15 +143,20 @@ export default function PlayRoomPage() {
   const [joinName, setJoinName] = useState('')
   const [joinAvatar, setJoinAvatar] = useState<AvatarId>('crescent')
   const [joinTeam, setJoinTeam] = useState<TeamId | ''>('')
+  const [typedInput, setTypedInput] = useState('')
+  const [showPersonalAudio, setShowPersonalAudio] = useState(false)
 
   const [qr, setQr] = useState('')
+  const [remoteQr, setRemoteQr] = useState('')
+  const [origin, setOrigin] = useState('')
   const [picked, setPicked] = useState<number | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState<'link' | 'code' | null>(null)
+  const [copied, setCopied] = useState<'link' | 'code' | 'remote' | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [soundOn, setSoundOn] = useState(true)
   const [showQrModal, setShowQrModal] = useState(false)
+  const [showRemoteModal, setShowRemoteModal] = useState(false)
   const [barsReady, setBarsReady] = useState(false)
 
   const activeStageKeyRef = useRef<string>('')
@@ -163,23 +164,44 @@ export default function PlayRoomPage() {
   const lastTickRef = useRef<number>(-1)
   const lastChimeKeyRef = useRef<string>('')
 
+  const isRemoteMode = Boolean(remoteParam)
+
   useEffect(() => {
+    setOrigin(window.location.origin)
     setJoinAvatar(getRandomAvatar())
     setSoundOn(readSoundPref())
     if (rawCode) {
-      const saved = readSession(rawCode)
-      if (saved) setSession(saved)
+      if (remoteParam) {
+        const nextSession: RoomSession = { host: remoteParam }
+        writeSession(rawCode, nextSession)
+        setSession(nextSession)
+      } else {
+        const saved = readSession(rawCode)
+        if (saved) setSession(saved)
+      }
     }
     setHydrated(true)
-  }, [rawCode])
+  }, [rawCode, remoteParam])
 
-  const toggleSound = () => {
+  const toggleSound = useCallback(() => {
     setSoundOn(prev => {
       const next = !prev
       writeSoundPref(next)
       return next
     })
-  }
+  }, [])
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen()
+      } else {
+        await document.exitFullscreen()
+      }
+    } catch {
+      // Fullscreen unavailable in some embedded contexts
+    }
+  }, [])
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement))
@@ -190,13 +212,24 @@ export default function PlayRoomPage() {
   useEffect(() => {
     if (!session?.host || !rawCode) return
     let alive = true
-    QRCode.toDataURL(`${window.location.origin}/play/${rawCode}`, {
+    const joinUrl = `${window.location.origin}/join?code=${rawCode}`
+    const remoteUrl = `${window.location.origin}/play/${rawCode}?remote=${encodeURIComponent(session.host)}`
+    QRCode.toDataURL(joinUrl, {
       width: 440,
       margin: 1,
       color: { dark: '#101828', light: '#FFFFFF' },
     })
       .then(url => {
         if (alive) setQr(url)
+      })
+      .catch(() => {})
+    QRCode.toDataURL(remoteUrl, {
+      width: 400,
+      margin: 1,
+      color: { dark: '#101828', light: '#FFFFFF' },
+    })
+      .then(url => {
+        if (alive) setRemoteQr(url)
       })
       .catch(() => {})
     return () => {
@@ -208,6 +241,7 @@ export default function PlayRoomPage() {
     if (!rawCode) return
     const query = new URLSearchParams({ code: rawCode })
     if (session?.id) query.set('playerId', session.id)
+    if (session?.host) query.set('host', session.host)
     try {
       const res = await fetch(`/api/game?${query.toString()}`, { cache: 'no-store' })
       if (res.status === 404) {
@@ -222,14 +256,31 @@ export default function PlayRoomPage() {
     } catch {
       // Transient polling errors ignored
     }
-  }, [rawCode, session?.id])
+  }, [rawCode, session?.id, session?.host])
 
+  const pollPhase = s?.phase ?? 'lobby'
   useEffect(() => {
     if (!hydrated || !rawCode) return
     fetchState()
-    const interval = setInterval(fetchState, 1200)
-    return () => clearInterval(interval)
-  }, [hydrated, rawCode, fetchState])
+    if (pollPhase === 'finished') return
+
+    const pollMs =
+      pollPhase === 'countdown' ? 600 : pollPhase === 'question' ? 1400 : 2200
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      fetchState()
+    }, pollMs)
+
+    const onVisibility = () => {
+      if (!document.hidden) fetchState()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [hydrated, rawCode, pollPhase, fetchState])
 
   useEffect(() => {
     if (!s) return
@@ -249,7 +300,7 @@ export default function PlayRoomPage() {
       activeStageKeyRef.current = nextKey
       setRendered(s)
       setExiting(false)
-    }, 190)
+    }, 160)
   }, [s])
 
   useEffect(() => {
@@ -259,8 +310,10 @@ export default function PlayRoomPage() {
   }, [])
 
   useEffect(() => {
-    if (rendered?.phase === 'question') {
+    if (rendered?.phase === 'question' || rendered?.phase === 'countdown') {
       setPicked(rendered.myRound?.choice ?? null)
+      setTypedInput('')
+      setShowPersonalAudio(false)
     }
   }, [rendered?.phase, rendered?.q, rendered?.myRound?.choice])
 
@@ -278,13 +331,19 @@ export default function PlayRoomPage() {
 
   // Web Audio countdown tick & stage cues
   useEffect(() => {
-    if (!soundOn || !rendered) return
-    if (rendered.phase === 'question' && rendered.left > 0 && rendered.left <= 5) {
+    if (!soundOn || !rendered || isRemoteMode) return
+    if (rendered.phase === 'countdown' && (rendered.countdownLeft ?? 0) > 0) {
+      const k = 100 + (rendered.countdownLeft ?? 0)
+      if (lastTickRef.current !== k) {
+        lastTickRef.current = k
+        playTick()
+      }
+    } else if (rendered.phase === 'question' && rendered.left > 0 && rendered.left <= 5) {
       if (lastTickRef.current !== rendered.left) {
         lastTickRef.current = rendered.left
         playTick()
       }
-    } else if (rendered.phase !== 'question') {
+    } else if (rendered.phase !== 'question' && rendered.phase !== 'countdown') {
       lastTickRef.current = -1
     }
 
@@ -297,7 +356,7 @@ export default function PlayRoomPage() {
       lastChimeKeyRef.current = chimeKey
       playFanfare()
     }
-  }, [soundOn, rendered, session?.host])
+  }, [soundOn, rendered, session?.host, isRemoteMode])
 
   const post = useCallback(async (body: object) => {
     try {
@@ -315,57 +374,170 @@ export default function PlayRoomPage() {
     }
   }, [])
 
-  const handleNext = useCallback(async () => {
+  const runHostAction = useCallback(
+    async (action: string, extra?: Record<string, unknown>) => {
+      if (!session?.host || busy) return
+      setBusy(true)
+      try {
+        const d = await post({ action, code: rawCode, host: session.host, ...(extra ?? {}) })
+        if (d) await fetchState()
+      } finally {
+        setBusy(false)
+      }
+    },
+    [session?.host, busy, post, rawCode, fetchState]
+  )
+
+  const handleNext = useCallback(() => runHostAction('next'), [runHostAction])
+  const handlePrev = useCallback(() => runHostAction('prev'), [runHostAction])
+  const handleEndTimer = useCallback(() => runHostAction('end_timer'), [runHostAction])
+  const handleExtendTimer = useCallback(() => runHostAction('extend_timer'), [runHostAction])
+  const handleResetQuestion = useCallback(() => runHostAction('reset_question'), [runHostAction])
+  const handleKick = useCallback(
+    (playerId: string) => runHostAction('kick', { playerId }),
+    [runHostAction]
+  )
+
+  const updateSettings = useCallback(
+    async (patch: Partial<RoomSettings>) => {
+      if (!session?.host || !rendered) return
+      const next = { ...rendered.settings, ...patch }
+      await post({ action: 'settings', code: rawCode, host: session.host, ...next })
+      await fetchState()
+    },
+    [session?.host, rendered, post, rawCode, fetchState]
+  )
+
+  const handlePlayAgain = useCallback(async () => {
     if (!session?.host || busy) return
     setBusy(true)
     try {
-      const d = await post({ action: 'next', code: rawCode, host: session.host })
-      if (d) await fetchState()
+      let questions: unknown[] | undefined
+      let keys: string[] = []
+      const gRes = await fetch('/api/questions/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          count: rendered?.total ?? 10,
+          category: 'all',
+          mode: 'mixed',
+          excludeKeys: readRecentQuestionKeys(),
+        }),
+      }).catch(() => null)
+      if (gRes && gRes.ok) {
+        const gData = await gRes.json().catch(() => ({}))
+        if (Array.isArray(gData.questions)) questions = gData.questions
+        if (Array.isArray(gData.questionKeys)) keys = gData.questionKeys
+      }
+      const d = await post({
+        action: 'play_again',
+        code: rawCode,
+        host: session.host,
+        ...(questions ? { questions } : {}),
+      })
+      if (d) {
+        if (keys.length > 0) recordRecentQuestionKeys(keys)
+        await fetchState()
+      }
     } finally {
       setBusy(false)
     }
-  }, [session?.host, busy, post, rawCode, fetchState])
+  }, [session?.host, busy, rendered?.total, post, rawCode, fetchState])
 
-  // Keyboard Enter shortcut for Host to advance stages
+  // Expanded Host Keyboard Presenter Controls
   useEffect(() => {
     if (!session?.host || !rendered) return
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return
-      if (e.key !== 'Enter') return
-      if (rendered.phase === 'lobby' && rendered.board.length > 0) {
+      if (e.key === 'Escape') {
+        if (showQrModal) {
+          e.preventDefault()
+          setShowQrModal(false)
+        }
+        if (showRemoteModal) {
+          e.preventDefault()
+          setShowRemoteModal(false)
+        }
+        return
+      }
+      if (showQrModal || showRemoteModal) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement | null
+      const tag = el?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) {
+        return
+      }
+
+      const lower = e.key.toLowerCase()
+      if (lower === 'q') {
+        e.preventDefault()
+        setShowQrModal(prev => !prev)
+        return
+      }
+      if (lower === 'f') {
+        e.preventDefault()
+        toggleFullscreen()
+        return
+      }
+      if (lower === 'm') {
+        e.preventDefault()
+        toggleSound()
+        return
+      }
+      if (lower === 'h' && rendered.phase === 'reveal') {
+        e.preventDefault()
+        updateSettings({ hideResults: !rendered.settings.hideResults })
+        return
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        if (rendered.phase === 'lobby' && rendered.board.length === 0) return
+        if (rendered.phase === 'finished') return
         e.preventDefault()
         handleNext()
-      } else if (rendered.phase === 'reveal' || rendered.phase === 'leaderboard') {
+        return
+      }
+
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        if (rendered.phase === 'lobby') return
         e.preventDefault()
-        handleNext()
+        handlePrev()
+        return
+      }
+
+      if (e.key === 'Enter') {
+        if (tag === 'BUTTON' || tag === 'A') return
+        if (
+          (rendered.phase === 'lobby' && rendered.board.length > 0) ||
+          rendered.phase === 'reveal' ||
+          rendered.phase === 'leaderboard'
+        ) {
+          e.preventDefault()
+          handleNext()
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [session?.host, rendered, handleNext])
-
-  const updateSettings = async (patch: Partial<RoomSettings>) => {
-    if (!session?.host || !rendered) return
-    const next = { ...rendered.settings, ...patch }
-    await post({ action: 'settings', code: rawCode, host: session.host, ...next })
-    await fetchState()
-  }
+  }, [
+    session?.host,
+    rendered,
+    showQrModal,
+    showRemoteModal,
+    handleNext,
+    handlePrev,
+    toggleFullscreen,
+    toggleSound,
+    updateSettings,
+  ])
 
   const sendReaction = async (emoji: string) => {
-    await post({ action: 'react', code: rawCode, emoji })
-    await fetchState()
-  }
-
-  const toggleFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen()
-      } else {
-        await document.exitFullscreen()
-      }
-    } catch {
-      // Fullscreen unavailable in some embedded contexts
+    const res = await fetch('/api/game', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'react', code: rawCode, emoji }),
+    })
+    if (res.ok) {
+      await fetchState()
     }
   }
 
@@ -401,17 +573,6 @@ export default function PlayRoomPage() {
     }
   }
 
-  const handleEndTimer = async () => {
-    if (!session?.host || busy) return
-    setBusy(true)
-    try {
-      const d = await post({ action: 'end_timer', code: rawCode, host: session.host })
-      if (d) await fetchState()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const handleAnswer = async (choice: number) => {
     if (!session?.id || picked !== null || rendered?.phase !== 'question') return
     setPicked(choice)
@@ -424,7 +585,26 @@ export default function PlayRoomPage() {
     await fetchState()
   }
 
-  const copyText = async (value: string, kind: 'link' | 'code') => {
+  const handleTypedSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!session?.id || picked !== null || rendered?.phase !== 'question') return
+    if (!typedInput.trim()) return
+    setPicked(0)
+    if (soundOn) playLockIn()
+    const d = await post({
+      action: 'answer',
+      code: rawCode,
+      id: session.id,
+      textAnswer: typedInput.trim(),
+    })
+    if (!d) {
+      setPicked(null)
+      return
+    }
+    await fetchState()
+  }
+
+  const copyText = async (value: string, kind: 'link' | 'code' | 'remote') => {
     try {
       await navigator.clipboard.writeText(value)
       setCopied(kind)
@@ -443,8 +623,31 @@ export default function PlayRoomPage() {
     if (busy) return
     setBusy(true)
     try {
-      const d = await post({ action: 'create' })
+      let generatedQuestions: unknown[] | undefined
+      let generatedKeys: string[] = []
+      const gRes = await fetch('/api/questions/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          count: 10,
+          category: 'all',
+          mode: 'mixed',
+          excludeKeys: readRecentQuestionKeys(),
+        }),
+      }).catch(() => null)
+      if (gRes && gRes.ok) {
+        const gData = await gRes.json().catch(() => ({}))
+        if (Array.isArray(gData.questions)) generatedQuestions = gData.questions
+        if (Array.isArray(gData.questionKeys)) generatedKeys = gData.questionKeys
+      }
+      const d = await post({
+        action: 'create',
+        ...(generatedQuestions
+          ? { title: 'Mixed · All 114 Surahs', questions: generatedQuestions }
+          : {}),
+      })
       if (!d) return
+      if (generatedKeys.length > 0) recordRecentQuestionKeys(generatedKeys)
       writeSession(d.code, { host: d.host })
       router.push(`/play/${d.code}`)
     } finally {
@@ -454,24 +657,151 @@ export default function PlayRoomPage() {
 
   const stageClass = exiting ? 'stage-exit-left' : 'stage-enter'
   const view = rendered
+  const theme = getTheme(view?.settings?.theme)
   const playerCount = view?.board.length ?? 0
-  const maxScore = Math.max(1000, ...(view?.board.map(p => p.score) ?? [1000]))
-  const myRank = session?.id && view ? view.board.findIndex(p => p.id === session.id) + 1 : 0
-  const myEntry = session?.id && view ? view.board.find(p => p.id === session.id) : undefined
   const totalVotes = view?.question?.counts?.reduce((acc, n) => acc + n, 0) ?? 0
-  const roundSeconds = view?.settings?.seconds ?? 20
+  const roundSeconds = view?.roundSeconds ?? view?.settings?.seconds ?? 20
   const timePercent =
-    view?.phase === 'question' ? Math.max(0, Math.min(100, (view.left / roundSeconds) * 100)) : 0
+    view?.phase === 'question'
+      ? Math.max(0, Math.min(100, (view.left / Math.max(1, roundSeconds)) * 100))
+      : 0
   const reactions = view?.reactions ?? []
+  const shareUrl = origin ? `${origin}/join?code=${rawCode}` : `/join?code=${rawCode}`
+  const remoteUrl =
+    origin && session?.host
+      ? `${origin}/play/${rawCode}?remote=${encodeURIComponent(session.host)}`
+      : ''
+  const formattedCode = rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode
+  const isTypeAnswer = view?.question?.type === 'type-answer'
+
+  // ==================== MENTIMOTE PRIVATE HOST PHONE REMOTE ====================
+  if (isRemoteMode && session?.host) {
+    return (
+      <div className="flex min-h-screen flex-col bg-[#0B1120] p-4 text-white">
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4">
+          <div className="flex items-center justify-between rounded-xl border border-white/15 bg-white/8 px-4 py-3">
+            <div>
+              <p className="text-[10px] font-bold tracking-widest text-[#60A5FA] uppercase">
+                Host Remote · Mentimote
+              </p>
+              <p className="text-lg font-extrabold tabular-nums">Room {formattedCode}</p>
+            </div>
+            <span className="rounded-full bg-[#196CFF] px-3 py-1 text-[11px] font-bold uppercase">
+              {view?.phase ?? 'sync'}
+            </span>
+          </div>
+
+          {view?.question && (
+            <div className="rounded-2xl border border-white/15 bg-white/8 p-5">
+              <div className="flex items-center justify-between text-xs font-bold text-[#94A3B8]">
+                <span>
+                  Q{Math.max(1, view.q + 1)} / {view.total}
+                </span>
+                <span className="tabular-nums">
+                  {view.answered} / {playerCount} answered
+                  {view.phase === 'question' ? ` · ${view.left}s` : ''}
+                </span>
+              </div>
+              <p className="mt-2 text-base font-extrabold text-white">
+                {view.question.prompt}
+              </p>
+              <div className="mt-4 rounded-xl border border-[#0F9D7A]/50 bg-[#0F9D7A]/15 p-3.5">
+                <p className="text-[10px] font-bold tracking-wider text-[#34D399] uppercase">
+                  Private Answer (Host Only)
+                </p>
+                <p className="mt-1 text-lg font-extrabold text-white">
+                  {view.question.hostAnswer ?? '—'}
+                </p>
+                {view.question.hostContext && (
+                  <p className="mt-1.5 text-xs text-[#CBD5E1]">{view.question.hostContext}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={busy || !view || view.phase === 'lobby'}
+              onClick={handlePrev}
+              className="rounded-xl border border-white/20 bg-white/10 py-4 text-sm font-extrabold text-white disabled:opacity-40"
+            >
+              ← Prev
+            </button>
+            <button
+              type="button"
+              disabled={busy || !view || view.phase === 'finished'}
+              onClick={handleNext}
+              className="rounded-xl bg-[#196CFF] py-4 text-sm font-extrabold text-white disabled:opacity-40"
+            >
+              {view?.phase === 'lobby' ? 'Start →' : 'Next →'}
+            </button>
+            <button
+              type="button"
+              disabled={busy || view?.phase !== 'question'}
+              onClick={handleExtendTimer}
+              className="rounded-xl border border-white/15 bg-white/8 py-3.5 text-xs font-bold text-[#FCD34D] disabled:opacity-40"
+            >
+              +10s Timer
+            </button>
+            <button
+              type="button"
+              disabled={busy || view?.phase !== 'question'}
+              onClick={handleEndTimer}
+              className="rounded-xl border border-white/15 bg-white/8 py-3.5 text-xs font-bold text-[#FCA5A5] disabled:opacity-40"
+            >
+              End Timer
+            </button>
+            <button
+              type="button"
+              disabled={busy || !view || view.q < 0}
+              onClick={handleResetQuestion}
+              className="rounded-xl border border-white/15 bg-white/8 py-3.5 text-xs font-bold text-white disabled:opacity-40"
+            >
+              Replay Q
+            </button>
+            <button
+              type="button"
+              disabled={busy || !view}
+              onClick={() => updateSettings({ hideResults: !view?.settings.hideResults })}
+              className="rounded-xl border border-white/15 bg-white/8 py-3.5 text-xs font-bold text-white disabled:opacity-40"
+            >
+              {view?.settings.hideResults ? 'Show Bars' : 'Hide Bars'}
+            </button>
+          </div>
+
+          {view?.phase === 'finished' && (
+            <button
+              type="button"
+              onClick={handlePlayAgain}
+              disabled={busy}
+              className="rounded-xl bg-[#0F9D7A] py-4 text-sm font-extrabold text-white"
+            >
+              Play Again (Same Room)
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAF9F6] text-[#101828]">
-      <Navbar
-        inRoom
-        roomCode={rawCode}
-        isHost={Boolean(session?.host)}
-        onLeave={handleLeave}
-      />
+    <div
+      className={`${
+        theme.isDark ? 'calligraphy-bg calligraphy-bg-dark' : 'calligraphy-bg'
+      } flex flex-col transition-colors duration-300 ${
+        isFullscreen ? 'h-screen w-screen overflow-hidden' : 'min-h-screen'
+      }`}
+      style={{ backgroundColor: theme.bg, color: theme.text }}
+    >
+      {!isFullscreen && (
+        <Navbar
+          inRoom
+          roomCode={rawCode}
+          isHost={Boolean(session?.host)}
+          onLeave={handleLeave}
+        />
+      )}
 
       {/* Live Flat Reaction Overlay */}
       {reactions.length > 0 && (
@@ -500,27 +830,77 @@ export default function PlayRoomPage() {
         </div>
       )}
 
-      {/* Mentimeter QR Code Modal (Accessible Anytime During Live Game) */}
+      {/* QR Code Modal (Join) */}
       {showQrModal && qr && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/55 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/60 p-4 backdrop-blur-[2px]"
           onClick={() => setShowQrModal(false)}
         >
           <div
-            className="w-full max-w-xs rounded-2xl border border-[#E4E7EC] bg-white p-6 text-center shadow-2xl"
+            className="w-full max-w-xs rounded-2xl border border-[#E4E7EC] bg-white p-6 text-center text-[#101828] shadow-2xl"
             onClick={e => e.stopPropagation()}
           >
             <p className="text-xs font-bold tracking-[0.16em] text-[#196CFF] uppercase">
               Scan to Join
             </p>
-            <p className="mt-1 text-2xl font-extrabold tracking-[0.08em] text-[#101828] tabular-nums">
-              {rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode}
+            <p className="mt-1 text-2xl font-extrabold tracking-[0.08em] tabular-nums">
+              {formattedCode}
             </p>
-            <img src={qr} alt="Room QR code" className="mx-auto mt-4 h-52 w-52 rounded-xl border border-[#E4E7EC] p-2" />
+            <img
+              src={qr}
+              alt="Room QR code"
+              className="mx-auto mt-4 h-52 w-52 rounded-xl border border-[#E4E7EC] p-2"
+            />
+            <button
+              type="button"
+              onClick={() => copyText(shareUrl, 'link')}
+              className="mt-4 w-full rounded-xl border border-[#196CFF] bg-[#EEF4FF] py-2 text-xs font-extrabold text-[#196CFF]"
+            >
+              {copied === 'link' ? 'Share Link Copied!' : 'Copy Shareable Link'}
+            </button>
             <button
               type="button"
               onClick={() => setShowQrModal(false)}
-              className="mt-5 w-full rounded-xl bg-[#101828] py-2.5 text-sm font-bold text-white hover:bg-[#1D2939]"
+              className="mt-2 w-full rounded-xl bg-[#101828] py-2.5 text-sm font-bold text-white hover:bg-[#1D2939]"
+            >
+              Close (Esc)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mentimote Host Phone Remote Modal */}
+      {showRemoteModal && remoteQr && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/60 p-4 backdrop-blur-[2px]"
+          onClick={() => setShowRemoteModal(false)}
+        >
+          <div
+            className="w-full max-w-xs rounded-2xl border border-[#E4E7EC] bg-white p-6 text-center text-[#101828] shadow-2xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <p className="text-xs font-bold tracking-[0.16em] text-[#4F46E5] uppercase">
+              Mentimote Host Remote
+            </p>
+            <p className="mt-1 text-xs font-medium text-[#475467]">
+              Scan with your phone to privately view answers and control slides.
+            </p>
+            <img
+              src={remoteQr}
+              alt="Host remote QR code"
+              className="mx-auto mt-4 h-48 w-48 rounded-xl border border-[#E4E7EC] p-2"
+            />
+            <button
+              type="button"
+              onClick={() => copyText(remoteUrl, 'remote')}
+              className="mt-4 w-full rounded-xl border border-[#4F46E5] bg-[#EEF2FF] py-2 text-xs font-extrabold text-[#4F46E5]"
+            >
+              {copied === 'remote' ? 'Remote Link Copied!' : 'Copy Private Remote Link'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRemoteModal(false)}
+              className="mt-2 w-full rounded-xl bg-[#101828] py-2.5 text-sm font-bold text-white"
             >
               Close
             </button>
@@ -531,7 +911,12 @@ export default function PlayRoomPage() {
       {/* Mentimeter Bottom-Right Live Voter / Player Counter Pill */}
       {!notFound && session && view && view.phase !== 'finished' && (
         <div
-          className="fixed right-4 bottom-4 z-20 inline-flex items-center gap-2 rounded-full border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-extrabold text-[#101828] shadow-sm tabular-nums sm:right-6 sm:bottom-6 sm:text-sm"
+          className="fixed right-4 bottom-4 z-20 inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-extrabold shadow-sm tabular-nums sm:right-6 sm:bottom-5 sm:text-sm"
+          style={{
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            color: theme.text,
+          }}
           aria-live="polite"
         >
           <span className="text-[#196CFF]">
@@ -547,11 +932,106 @@ export default function PlayRoomPage() {
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-16 sm:px-6 lg:px-8">
+      {/* Floating Host Presenter Bar (Desktop/Tablet) */}
+      {!notFound && session?.host && view && view.phase !== 'finished' && (
+        <div className="fixed bottom-4 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#101828]/92 px-2.5 py-1.5 text-white shadow-xl backdrop-blur md:flex">
+          <button
+            type="button"
+            disabled={busy || view.phase === 'lobby'}
+            onClick={handlePrev}
+            title="Previous (←)"
+            className="rounded-full px-3 py-1.5 text-[11px] font-bold hover:bg-white/15 disabled:opacity-35"
+          >
+            ← Prev
+          </button>
+          <button
+            type="button"
+            disabled={busy || (view.phase === 'lobby' && playerCount === 0)}
+            onClick={handleNext}
+            title="Next (→)"
+            className="rounded-full bg-[#196CFF] px-3.5 py-1.5 text-[11px] font-extrabold hover:bg-[#155EEF] disabled:opacity-40"
+          >
+            {view.phase === 'lobby' ? 'Start →' : 'Next →'}
+          </button>
+          {view.phase === 'question' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleExtendTimer}
+              title="Add 10 seconds"
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold text-[#FCD34D] hover:bg-white/15"
+            >
+              +10s
+            </button>
+          )}
+          {(view.phase === 'question' || view.phase === 'reveal') && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleResetQuestion}
+              title="Replay this question"
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold hover:bg-white/15"
+            >
+              Replay
+            </button>
+          )}
+          {view.phase === 'reveal' && (
+            <button
+              type="button"
+              onClick={() => updateSettings({ hideResults: !view.settings.hideResults })}
+              title="Toggle vote bars (H)"
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold hover:bg-white/15"
+            >
+              {view.settings.hideResults ? 'Show Bars' : 'Hide Bars'}
+            </button>
+          )}
+          <span className="mx-1 h-4 w-px bg-white/20" />
+          <button
+            type="button"
+            onClick={() => setShowQrModal(true)}
+            title="QR code (Q)"
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+          >
+            QR
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowRemoteModal(true)}
+            title="Phone remote"
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+          >
+            Remote
+          </button>
+          <button
+            type="button"
+            onClick={toggleSound}
+            title="Mute (M)"
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+          >
+            {soundOn ? 'Sound' : 'Muted'}
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title="Fullscreen (F)"
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+          >
+            {isFullscreen ? 'Exit FS' : 'Full'}
+          </button>
+        </div>
+      )}
+
+      <main
+        className={`mx-auto flex w-full flex-1 flex-col px-4 sm:px-6 ${
+          isFullscreen
+            ? 'min-h-0 max-w-6xl overflow-hidden py-3 pb-16'
+            : 'max-w-5xl pt-5 pb-24 lg:px-8'
+        }`}
+      >
         {err && (
           <div
             role="alert"
-            className="stage-enter mx-auto mb-5 flex max-w-xl items-center justify-center gap-2 rounded-xl border border-[#FECACA] bg-[#FFF1F1] px-4 py-3 text-sm font-semibold text-[#B42318]"
+            className="stage-enter mx-auto mb-3 flex max-w-xl items-center justify-center gap-2 rounded-xl border border-[#FECACA] bg-[#FFF1F1] px-4 py-2.5 text-xs font-semibold text-[#B42318] sm:text-sm"
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF5A5F] text-xs font-bold text-white">
               !
@@ -560,75 +1040,56 @@ export default function PlayRoomPage() {
           </div>
         )}
 
-        {/* Room Not Found */}
         {notFound && (
-          <section className="stage-enter mx-auto max-w-xl rounded-2xl border border-[#E4E7EC] bg-white p-8 text-center sm:p-12">
-            <h1 className="text-2xl font-extrabold text-[#101828] sm:text-3xl">Room not found</h1>
-            <p className="mt-2 text-sm font-medium text-[#475467]">
-              Room{' '}
-              <span className="font-extrabold text-[#101828] tabular-nums">
-                {rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode}
-              </span>{' '}
-              may have expired or does not exist.
+          <section className="stage-enter mx-auto max-w-md rounded-2xl border border-[#E4E7EC] bg-white px-6 py-12 text-center text-[#101828]">
+            <h1 className="text-2xl font-extrabold">Room not found</h1>
+            <p className="mt-2 text-sm text-[#475467]">
+              This game code may have expired or been mistyped.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
                 href="/join"
-                className="btn-slide rounded-xl bg-[#196CFF] px-6 py-3 text-sm font-bold text-white hover:bg-[#155EEF]"
+                className="btn-slide rounded-xl bg-[#196CFF] px-5 py-2.5 text-sm font-bold text-white"
               >
                 Try Another Code
               </Link>
               <Link
                 href="/"
-                className="btn-slide rounded-xl border border-[#D0D5DD] bg-white px-6 py-3 text-sm font-bold text-[#101828] hover:border-[#196CFF]"
+                className="btn-slide rounded-xl border border-[#D0D5DD] px-5 py-2.5 text-sm font-bold text-[#101828]"
               >
-                Back Home
+                Go Home
               </Link>
             </div>
           </section>
         )}
 
-        {/* Inline Join Screen for Direct QR Visitors */}
+        {/* Inline Join Form */}
         {!notFound && hydrated && !session && (
-          <section className="stage-enter mx-auto max-w-2xl space-y-6">
-            <div className="overflow-hidden rounded-2xl bg-[#101828]">
-              <div className="flex h-1.5 w-full">
-                <div className="flex-1 bg-[#196CFF]" />
-                <div className="flex-1 bg-[#FF5A5F]" />
-                <div className="flex-1 bg-[#0F9D7A]" />
-                <div className="flex-1 bg-[#F5A623]" />
-              </div>
-              <div className="px-6 py-8 text-center sm:py-10">
-                <p className="text-xs font-bold tracking-[0.16em] text-[#93C5FD] uppercase">
-                  Join Room {rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode}
-                </p>
-                <h1 className="mt-2.5 text-2xl font-extrabold tracking-[-0.04em] text-white sm:text-4xl">
-                  Pick your avatar &amp; jump in
-                </h1>
-              </div>
+          <section className="stage-enter mx-auto max-w-lg rounded-2xl border border-[#E4E7EC] bg-white p-6 text-[#101828] sm:p-9">
+            <div className="text-center">
+              <span className="inline-flex rounded-full bg-[#EEF4FF] px-3.5 py-1 text-xs font-bold tracking-wider text-[#196CFF] uppercase tabular-nums">
+                Room {formattedCode}
+              </span>
+              <h1 className="mt-3 text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+                Join this live game
+              </h1>
             </div>
 
-            <form
-              onSubmit={handleInlineJoin}
-              className="rounded-2xl border border-[#E4E7EC] bg-white p-5 sm:p-8"
-            >
+            <form onSubmit={handleInlineJoin} className="mt-6">
               <div>
                 <label
-                  htmlFor="inline-join-name"
+                  htmlFor="inline-name"
                   className="mb-1.5 block text-xs font-bold tracking-wider text-[#344054] uppercase"
                 >
                   Nickname
                 </label>
                 <input
-                  id="inline-join-name"
+                  id="inline-name"
                   maxLength={20}
-                  placeholder="e.g. Amina"
+                  placeholder="Enter your name"
                   value={joinName}
-                  onChange={e => {
-                    setJoinName(e.target.value)
-                    if (err) setErr('')
-                  }}
-                  className="w-full rounded-xl border border-[#D0D5DD] bg-[#FAF9F6] px-4 py-3 text-base font-bold text-[#101828] placeholder:font-medium placeholder:text-[#98A2B3] focus:border-[#196CFF] focus:bg-white focus:outline-none"
+                  onChange={e => setJoinName(e.target.value)}
+                  className="w-full rounded-xl border border-[#D0D5DD] bg-[#FAF9F6] px-4 py-3 text-base font-bold text-[#101828] focus:border-[#196CFF] focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -640,7 +1101,7 @@ export default function PlayRoomPage() {
                   <button
                     type="button"
                     onClick={() => setJoinAvatar(getRandomAvatar())}
-                    className="text-xs font-bold text-[#196CFF] hover:text-[#155EEF]"
+                    className="text-xs font-bold text-[#196CFF]"
                   >
                     Shuffle
                   </button>
@@ -665,7 +1126,7 @@ export default function PlayRoomPage() {
                     >
                       Auto Balance
                     </button>
-                    {TEAMS.slice(0, s.settings.teamCount ?? 2).map(t => (
+                    {getActiveTeams(s.settings.teamCount ?? 2).map(t => (
                       <button
                         key={t.id}
                         type="button"
@@ -673,7 +1134,9 @@ export default function PlayRoomPage() {
                         className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold ${
                           joinTeam === t.id ? 'text-white' : 'border-[#E4E7EC] bg-white text-[#101828]'
                         }`}
-                        style={joinTeam === t.id ? { backgroundColor: t.bg, borderColor: t.bg } : undefined}
+                        style={
+                          joinTeam === t.id ? { backgroundColor: t.bg, borderColor: t.bg } : undefined
+                        }
                       >
                         <span
                           className="h-2 w-2 rounded-full"
@@ -689,12 +1152,10 @@ export default function PlayRoomPage() {
               <button
                 type="submit"
                 disabled={busy}
-                className="btn-slide mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60 sm:text-base"
+                className="btn-slide mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60"
               >
                 <span>{busy ? 'Joining…' : 'Enter Waiting Room'}</span>
-                <span aria-hidden="true" className="btn-arrow">
-                  →
-                </span>
+                <span aria-hidden="true" className="btn-arrow">→</span>
               </button>
             </form>
           </section>
@@ -706,25 +1167,47 @@ export default function PlayRoomPage() {
           </div>
         )}
 
-        {/* ==================== 5-PHASE MENTIMETER ROOM ==================== */}
+        {/* ==================== 6-PHASE MENTIMETER ROOM ==================== */}
         {!notFound && session && view && (
-          <div key={`${view.phase}-${view.q}`} className={stageClass}>
-            {/* Mentimeter Top Presenter Join & Control Bar */}
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#475467] sm:px-5">
+          <div
+            key={`${view.phase}-${view.q}`}
+            className={`${stageClass} ${isFullscreen ? 'flex min-h-0 flex-1 flex-col' : ''}`}
+          >
+            {/* Mentimeter Top Shareable Link & Presenter Chrome Bar */}
+            <div
+              className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold sm:px-5 ${
+                isFullscreen ? 'shrink-0' : ''
+              }`}
+              style={{
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+                color: theme.muted,
+              }}
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <span>Join at</span>
-                <span className="font-extrabold text-[#101828]">aayahplay</span>
-                <span className="text-[#CBD5E1]">|</span>
-                <span>Use code</span>
-                <span className="rounded-md bg-[#EEF4FF] px-2 py-0.5 font-extrabold tracking-wider text-[#196CFF] tabular-nums">
-                  {rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => copyText(shareUrl, 'link')}
+                  className="font-extrabold underline-offset-2 hover:underline"
+                  style={{ color: theme.text }}
+                  title="Copy shareable join link"
+                >
+                  {copied === 'link' ? 'Link copied!' : `aayahplay/join?code=${rawCode}`}
+                </button>
+                <span className="opacity-40">|</span>
+                <button
+                  type="button"
+                  onClick={() => copyText(rawCode, 'code')}
+                  className="rounded-md bg-[#EEF4FF] px-2 py-0.5 font-extrabold tracking-wider text-[#196CFF] tabular-nums"
+                >
+                  {copied === 'code' ? 'Copied' : formattedCode}
+                </button>
                 {session.host && qr && (
                   <button
                     type="button"
                     onClick={() => setShowQrModal(true)}
-                    title="Show QR code"
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#FAF9F6] px-2 py-1 text-[11px] font-bold text-[#101828] hover:border-[#196CFF] hover:text-[#196CFF]"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#FAF9F6] px-2 py-1 text-[11px] font-bold text-[#101828] hover:border-[#196CFF]"
                   >
                     <FlatQrIcon className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">QR</span>
@@ -732,111 +1215,120 @@ export default function PlayRoomPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                {session.host && (
+                  <div className="hidden items-center gap-1 sm:flex">
+                    {PRESENTER_THEMES.map(t => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        title={`Theme: ${t.label}`}
+                        aria-label={`Theme ${t.label}`}
+                        onClick={() => updateSettings({ theme: t.id })}
+                        className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 ${
+                          theme.id === t.id ? 'border-[#196CFF] scale-110' : 'border-[#CBD5E1]'
+                        }`}
+                        style={{ backgroundColor: t.swatch }}
+                      />
+                    ))}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={toggleSound}
-                  aria-label={soundOn ? 'Mute sound' : 'Unmute sound'}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:bg-[#EEF4FF]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#101828] hover:border-[#196CFF]"
                 >
                   <FlatSoundIcon muted={!soundOn} className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">{soundOn ? 'Sound' : 'Muted'}</span>
                 </button>
-                {session.host && view.phase !== 'finished' && (
-                  <button
-                    type="button"
-                    onClick={toggleFullscreen}
-                    aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:bg-[#EEF4FF]"
-                  >
-                    <FlatFullscreenIcon active={isFullscreen} className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Present'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#101828] hover:border-[#196CFF]"
+                >
+                  <FlatFullscreenIcon active={isFullscreen} className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+                </button>
               </div>
             </div>
 
-            {/* PHASE 1: WAITING ROOM */}
+            {/* PHASE 1: WAITING ROOM / LOBBY */}
             {view.phase === 'lobby' && (
-              <div className="space-y-6">
-                <section className="overflow-hidden rounded-2xl bg-[#101828] text-white">
+              <div className={isFullscreen ? 'flex min-h-0 flex-1 flex-col gap-3' : 'space-y-5'}>
+                <section className="overflow-hidden rounded-2xl bg-[#101828]">
                   <div className="flex h-1.5 w-full">
                     <div className="flex-1 bg-[#196CFF]" />
                     <div className="flex-1 bg-[#FF5A5F]" />
                     <div className="flex-1 bg-[#0F9D7A]" />
                     <div className="flex-1 bg-[#F5A623]" />
                   </div>
-
-                  <div className="px-5 py-8 text-center sm:px-10 sm:py-10">
-                    <span className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3.5 py-1 text-xs font-bold tracking-wide text-white uppercase">
-                      <span className="h-2 w-2 rounded-full bg-[#0F9D7A]" />
-                      Waiting Room
-                    </span>
-
-                    <p className="mt-4 text-xs font-bold tracking-[0.2em] text-[#93C5FD] uppercase">
-                      {view.title ? `${view.title} · Room Code` : 'Room Code'}
-                    </p>
-                    <h1 className="mt-1 text-4xl font-extrabold tracking-[0.08em] text-white tabular-nums sm:text-6xl lg:text-7xl">
-                      {rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode}
-                    </h1>
+                  <div
+                    className={`flex flex-col items-center justify-between gap-4 px-5 md:flex-row md:px-8 ${
+                      isFullscreen ? 'py-4' : 'py-6 sm:py-8'
+                    }`}
+                  >
+                    <div className="text-center md:text-left">
+                      <p className="text-[11px] font-bold tracking-[0.14em] text-[#93C5FD] uppercase">
+                        {view.title} · {view.total} Questions
+                      </p>
+                      <p
+                        className={`mt-1 font-extrabold tracking-[0.06em] text-white tabular-nums ${
+                          isFullscreen ? 'text-4xl sm:text-5xl' : 'text-4xl sm:text-6xl'
+                        }`}
+                      >
+                        {formattedCode}
+                      </p>
+                      <div className="mt-2.5 flex flex-wrap justify-center gap-2 md:justify-start">
+                        <button
+                          type="button"
+                          onClick={() => copyText(shareUrl, 'link')}
+                          className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-[#101828] hover:bg-[#EEF4FF]"
+                        >
+                          {copied === 'link' ? 'Copied Link!' : 'Copy Shareable Link'}
+                        </button>
+                        {session.host && (
+                          <button
+                            type="button"
+                            onClick={() => setShowRemoteModal(true)}
+                            className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                          >
+                            Host Phone Remote
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
                     {session.host && qr && (
-                      <div className="mx-auto mt-6 w-fit rounded-2xl bg-white p-3">
+                      <div className="shrink-0 rounded-2xl bg-white p-2 shadow-lg">
                         <img
                           src={qr}
-                          alt="Scan to join waiting room"
-                          className="h-40 w-40 rounded-lg sm:h-48 sm:w-48"
+                          alt="Scan to join"
+                          className={isFullscreen ? 'h-24 w-24' : 'h-28 w-28 sm:h-32 sm:w-32'}
                         />
                       </div>
                     )}
-
-                    {!session.host && (
-                      <div className="mx-auto mt-6 flex max-w-xs flex-col items-center gap-2.5 rounded-2xl border border-white/15 bg-white/10 px-6 py-5">
-                        <PlayerAvatar avatarId={session.avatar} size="lg" />
-                        <p className="text-base font-extrabold">{session.name}</p>
-                        <p className="text-xs font-medium text-[#D0D5DD]">
-                          Waiting for the host to start the countdown.
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => copyText(`${window.location.origin}/play/${rawCode}`, 'link')}
-                        className="btn-slide rounded-xl bg-[#196CFF] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#155EEF] sm:text-sm"
-                      >
-                        {copied === 'link' ? 'Link Copied' : 'Copy Join Link'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyText(rawCode, 'code')}
-                        className="btn-slide rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white hover:bg-white/20 sm:text-sm"
-                      >
-                        {copied === 'code' ? 'Code Copied' : 'Copy Code'}
-                      </button>
-                    </div>
                   </div>
                 </section>
 
-                {/* Host Game Settings Panel */}
-                {session.host && (
-                  <section className="rounded-2xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                {/* Host Quick Settings (hidden in fullscreen to keep single-viewport zero scroll) */}
+                {session.host && !isFullscreen && (
+                  <section
+                    className="rounded-2xl border p-4 sm:p-5"
+                    style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                  >
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
                       <div>
-                        <p className="text-xs font-bold tracking-wider text-[#475467] uppercase">
-                          Timer
-                        </p>
-                        <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Timer</p>
+                        <div className="mt-2 grid grid-cols-4 gap-1">
                           {([10, 15, 20, 30] as const).map(sec => (
                             <button
                               key={sec}
                               type="button"
                               onClick={() => updateSettings({ seconds: sec })}
-                              className={`rounded-lg border py-2 text-xs font-bold transition-colors ${
+                              className={`rounded-lg border py-1.5 text-xs font-bold ${
                                 view.settings.seconds === sec
                                   ? 'border-[#196CFF] bg-[#196CFF] text-white'
-                                  : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#196CFF]'
+                                  : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                               }`}
                             >
                               {sec}s
@@ -846,17 +1338,15 @@ export default function PlayRoomPage() {
                       </div>
 
                       <div>
-                        <p className="text-xs font-bold tracking-wider text-[#475467] uppercase">
-                          Scoring
-                        </p>
-                        <div className="mt-2.5 flex gap-1.5">
+                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Scoring</p>
+                        <div className="mt-2 flex gap-1">
                           <button
                             type="button"
                             onClick={() => updateSettings({ speedScoring: true })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
                               view.settings.speedScoring
                                 ? 'border-[#0F9D7A] bg-[#0F9D7A] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#0F9D7A]'
+                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                             }`}
                           >
                             Speed
@@ -864,10 +1354,10 @@ export default function PlayRoomPage() {
                           <button
                             type="button"
                             onClick={() => updateSettings({ speedScoring: false })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
                               !view.settings.speedScoring
                                 ? 'border-[#0F9D7A] bg-[#0F9D7A] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#0F9D7A]'
+                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                             }`}
                           >
                             Fixed
@@ -876,17 +1366,15 @@ export default function PlayRoomPage() {
                       </div>
 
                       <div>
-                        <p className="text-xs font-bold tracking-wider text-[#475467] uppercase">
-                          Leaderboards
-                        </p>
-                        <div className="mt-2.5 flex gap-1.5">
+                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Leaderboard</p>
+                        <div className="mt-2 flex gap-1">
                           <button
                             type="button"
                             onClick={() => updateSettings({ showLeaderboard: true })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
                               view.settings.showLeaderboard
                                 ? 'border-[#101828] bg-[#101828] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#101828]'
+                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                             }`}
                           >
                             Show
@@ -894,10 +1382,10 @@ export default function PlayRoomPage() {
                           <button
                             type="button"
                             onClick={() => updateSettings({ showLeaderboard: false })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
                               !view.settings.showLeaderboard
                                 ? 'border-[#101828] bg-[#101828] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#101828]'
+                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                             }`}
                           >
                             End
@@ -906,70 +1394,77 @@ export default function PlayRoomPage() {
                       </div>
 
                       <div>
-                        <p className="text-xs font-bold tracking-wider text-[#475467] uppercase">
-                          Team Mode
-                        </p>
-                        <div className="mt-2.5 grid grid-cols-4 gap-1">
+                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Teams (2–12)</p>
+                        <div className="mt-2 grid grid-cols-5 gap-1">
                           <button
                             type="button"
                             onClick={() => updateSettings({ teamMode: false })}
-                            className={`rounded-lg border py-2 text-[11px] font-bold transition-colors ${
+                            className={`rounded-lg border py-1.5 text-[10px] font-bold ${
                               !view.settings.teamMode
                                 ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#FF5A5F]'
+                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                             }`}
                           >
                             Solo
                           </button>
-                          {([2, 3, 4] as const).map(n => {
-                            const active =
-                              view.settings.teamMode && (view.settings.teamCount ?? 2) === n
-                            return (
-                              <button
-                                key={n}
-                                type="button"
-                                onClick={() =>
-                                  updateSettings({ teamMode: true, teamCount: n })
-                                }
-                                className={`rounded-lg border py-2 text-[11px] font-bold transition-colors ${
-                                  active
-                                    ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
-                                    : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#FF5A5F]'
-                                }`}
-                              >
-                                {n} Teams
-                              </button>
-                            )
-                          })}
+                          {([2, 3, 4] as const).map(n => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => updateSettings({ teamMode: true, teamCount: n })}
+                              className={`rounded-lg border py-1.5 text-[10px] font-bold ${
+                                view.settings.teamMode && (view.settings.teamCount ?? 2) === n
+                                  ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
+                                  : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
+                              }`}
+                            >
+                              {n}T
+                            </button>
+                          ))}
+                          <input
+                            type="number"
+                            min={2}
+                            max={12}
+                            aria-label="Custom team count"
+                            value={view.settings.teamCount ?? 2}
+                            onChange={e => {
+                              const n = parseInt(e.target.value, 10)
+                              if (!Number.isNaN(n)) {
+                                updateSettings({
+                                  teamMode: true,
+                                  teamCount: Math.max(2, Math.min(12, n)),
+                                })
+                              }
+                            }}
+                            className="w-full rounded-lg border border-[#D0D5DD] bg-white px-1 py-1 text-center text-[10px] font-bold text-[#101828] tabular-nums"
+                          />
                         </div>
                       </div>
 
                       <div>
-                        <p className="text-xs font-bold tracking-wider text-[#475467] uppercase">
-                          Late Join
-                        </p>
-                        <div className="mt-2.5 flex gap-1.5">
+                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Late Join</p>
+                        <div className="mt-2 flex gap-1">
                           <button
                             type="button"
                             onClick={() => updateSettings({ allowLateJoin: true })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
                               view.settings.allowLateJoin
                                 ? 'border-[#F5A623] bg-[#F5A623] text-[#101828]'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#F5A623]'
+                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                             }`}
                           >
-                            Allow
+                            On
                           </button>
                           <button
                             type="button"
                             onClick={() => updateSettings({ allowLateJoin: false })}
-                            className={`flex-1 rounded-lg border py-2 text-xs font-bold transition-colors ${
+                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
                               !view.settings.allowLateJoin
                                 ? 'border-[#F5A623] bg-[#F5A623] text-[#101828]'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#F5A623]'
+                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
                             }`}
                           >
-                            Lock
+                            Off
                           </button>
                         </div>
                       </div>
@@ -977,33 +1472,63 @@ export default function PlayRoomPage() {
                   </section>
                 )}
 
-                {/* Players in the Room */}
-                <section className="rounded-2xl border border-[#E4E7EC] bg-white p-5 sm:p-8">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-xl font-extrabold tracking-[-0.02em] text-[#101828]">
-                        Players in the room
-                      </h2>
-                      <p className="text-sm font-medium text-[#475467]">
-                        {playerCount === 0
-                          ? 'Share the room code or QR above so players can join.'
-                          : `${view.settings.seconds}s rounds · ${view.settings.speedScoring ? 'Speed scoring' : 'Fixed 1,000 pts'}`}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-[#D1FAE5] px-3.5 py-1 text-xs font-bold text-[#047857] tabular-nums">
+                {/* Dancing Avatars Lobby Stage */}
+                <section
+                  className={`rounded-2xl border p-5 sm:p-6 ${
+                    isFullscreen ? 'flex min-h-0 flex-1 flex-col' : ''
+                  }`}
+                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-extrabold sm:text-xl">Players in the room</h2>
+                    <span className="rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857] tabular-nums">
                       {playerCount} / 50 ready
                     </span>
                   </div>
 
                   {playerCount > 0 ? (
-                    playerCount <= 16 ? (
-                      <div className="warm-dots relative mt-5 min-h-[280px] overflow-hidden rounded-2xl border border-[#E4E7EC] sm:min-h-[340px]">
-                        {view.board.map((p, idx) => {
-                          const isMe = p.id === session.id
-                          const spot = getDanceSpot(idx, playerCount)
-                          const danceClass = DANCE_CLASSES[idx % DANCE_CLASSES.length]
-                          const dur = `${(3.1 + (idx % 4) * 0.45).toFixed(2)}s`
-                          const delay = `${((idx * 0.27) % 1.4).toFixed(2)}s`
+                    <div
+                      className={`warm-dots relative mt-4 overflow-hidden rounded-2xl border border-[#E4E7EC] ${
+                        isFullscreen ? 'min-h-0 flex-1' : 'min-h-[260px] sm:min-h-[320px]'
+                      } ${playerCount > 16 ? 'flex flex-wrap items-center justify-center gap-3 p-4' : ''}`}
+                    >
+                      {view.board.map((p, idx) => {
+                        const isMe = p.id === session.id
+                        const spot = getDanceSpot(idx, playerCount)
+                        const danceClass = DANCE_CLASSES[idx % DANCE_CLASSES.length]
+                        const dur = `${(3.1 + (idx % 4) * 0.45).toFixed(2)}s`
+                        const delay = `${((idx * 0.25) % 1.4).toFixed(2)}s`
+                        const avatarNode = (
+                          <div className="group relative flex flex-col items-center">
+                            {session.host && (
+                              <button
+                                type="button"
+                                onClick={() => handleKick(p.id)}
+                                title={`Remove ${p.name}`}
+                                aria-label={`Remove ${p.name}`}
+                                className="absolute -top-1 -right-2 z-10 hidden h-5 w-5 items-center justify-center rounded-full bg-[#FF5A5F] text-xs font-extrabold text-white shadow group-hover:flex"
+                              >
+                                ×
+                              </button>
+                            )}
+                            <PlayerAvatar
+                              avatarId={p.avatar}
+                              size={playerCount > 16 ? 'md' : 'lg'}
+                              className={isMe ? 'ring-2 ring-[#196CFF] ring-offset-2' : ''}
+                            />
+                            <span
+                              className={`mt-1 max-w-[96px] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                isMe
+                                  ? 'border-[#196CFF] bg-[#196CFF] text-white'
+                                  : 'border-[#E4E7EC] bg-white text-[#101828]'
+                              }`}
+                            >
+                              {p.name}
+                            </span>
+                          </div>
+                        )
+
+                        if (playerCount <= 16) {
                           return (
                             <div
                               key={p.id}
@@ -1012,7 +1537,7 @@ export default function PlayRoomPage() {
                             >
                               <div className="dancer-pop">
                                 <div
-                                  className={`${danceClass} flex flex-col items-center`}
+                                  className={danceClass}
                                   style={
                                     {
                                       '--dance-dur': dur,
@@ -1020,72 +1545,35 @@ export default function PlayRoomPage() {
                                     } as React.CSSProperties
                                   }
                                 >
-                                  <PlayerAvatar
-                                    avatarId={p.avatar}
-                                    size="lg"
-                                    className={isMe ? 'ring-2 ring-[#196CFF] ring-offset-2' : ''}
-                                  />
-                                  <span
-                                    className={`mt-1.5 max-w-[100px] truncate rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                                      isMe
-                                        ? 'border-[#196CFF] bg-[#196CFF] text-white'
-                                        : 'border-[#E4E7EC] bg-white text-[#101828]'
-                                    }`}
-                                  >
-                                    {p.name}
-                                  </span>
+                                  {avatarNode}
                                 </div>
                               </div>
                             </div>
                           )
-                        })}
-                      </div>
-                    ) : (
-                      <div className="warm-dots mt-5 flex flex-wrap items-center justify-center gap-4 overflow-hidden rounded-2xl border border-[#E4E7EC] p-6">
-                        {view.board.map((p, idx) => {
-                          const isMe = p.id === session.id
-                          const danceClass = DANCE_CLASSES[idx % DANCE_CLASSES.length]
-                          const dur = `${(3.1 + (idx % 4) * 0.45).toFixed(2)}s`
-                          const delay = `${((idx * 0.21) % 1.4).toFixed(2)}s`
-                          return (
-                            <div
-                              key={p.id}
-                              className={`${danceClass} flex flex-col items-center`}
-                              style={
-                                {
-                                  '--dance-dur': dur,
-                                  '--dance-delay': delay,
-                                } as React.CSSProperties
-                              }
-                            >
-                              <PlayerAvatar
-                                avatarId={p.avatar}
-                                size="md"
-                                className={isMe ? 'ring-2 ring-[#196CFF] ring-offset-1' : ''}
-                              />
-                              <span
-                                className={`mt-1 max-w-[88px] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                  isMe
-                                    ? 'border-[#196CFF] bg-[#196CFF] text-white'
-                                    : 'border-[#E4E7EC] bg-white text-[#101828]'
-                                }`}
-                              >
-                                {p.name}
-                              </span>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )
+                        }
+                        return (
+                          <div
+                            key={p.id}
+                            className={danceClass}
+                            style={
+                              {
+                                '--dance-dur': dur,
+                                '--dance-delay': delay,
+                              } as React.CSSProperties
+                            }
+                          >
+                            {avatarNode}
+                          </div>
+                        )
+                      })}
+                    </div>
                   ) : (
-                    <div className="mt-5 rounded-xl border border-dashed border-[#D0D5DD] bg-[#FAF9F6] py-9 text-center text-sm font-medium text-[#667085]">
+                    <div className="mt-4 flex flex-1 items-center justify-center rounded-xl border border-dashed border-[#D0D5DD] bg-[#FAF9F6] py-10 text-sm font-medium text-[#667085]">
                       Waiting for the first player to join…
                     </div>
                   )}
 
-                  {/* Live Flat Reactions Strip */}
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E7EC] pt-5">
-                    <span className="text-xs font-semibold text-[#667085]">Send a reaction:</span>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap gap-1.5">
                       {FLAT_REACTIONS.map(r => (
                         <button
@@ -1093,66 +1581,96 @@ export default function PlayRoomPage() {
                           type="button"
                           onClick={() => sendReaction(r.id)}
                           aria-label={r.label}
-                          title={r.label}
-                          className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#FAF9F6] transition-transform hover:scale-110 hover:border-[#196CFF] active:scale-95"
+                          className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#FAF9F6] hover:scale-110"
                           style={{ color: r.color }}
                         >
                           <FlatReactionIcon id={r.id} className="h-4 w-4" />
                         </button>
                       ))}
                     </div>
-                  </div>
 
-                  {session.host && (
-                    <div className="mt-6 flex flex-col items-center gap-2">
+                    {session.host && (
                       <button
                         type="button"
                         disabled={!playerCount || busy}
                         onClick={handleNext}
-                        className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-8 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:cursor-not-allowed disabled:bg-[#D0D5DD] disabled:text-[#667085] sm:w-auto sm:min-w-[240px] sm:text-base"
+                        className="btn-slide flex items-center gap-2 rounded-xl bg-[#196CFF] px-7 py-3 text-sm font-extrabold text-white hover:bg-[#155EEF] disabled:bg-[#D0D5DD] disabled:text-[#667085]"
                       >
                         <span>{busy ? 'Starting…' : 'Start Countdown'}</span>
-                        <span aria-hidden="true" className="btn-arrow">
-                          →
-                        </span>
+                        <span aria-hidden="true" className="btn-arrow">→</span>
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </section>
               </div>
             )}
 
-            {/* PHASE 2: ACTIVE QUESTION */}
+            {/* PHASE 2: PRE-QUESTION 3-2-1 COUNTDOWN */}
+            {view.phase === 'countdown' && view.question && (
+              <section
+                className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border p-8 text-center"
+                style={{ backgroundColor: theme.card, borderColor: theme.border }}
+              >
+                <span className="rounded-full bg-[#EEF4FF] px-4 py-1.5 text-xs font-extrabold tracking-widest text-[#196CFF] uppercase">
+                  Get Ready · Question {view.q + 1} / {view.total}
+                </span>
+                <div className="my-7 flex h-32 w-32 items-center justify-center rounded-full bg-[#196CFF] text-6xl font-extrabold text-white shadow-[0_18px_48px_-14px_rgba(25,108,255,0.6)] tabular-nums sm:h-40 sm:w-40 sm:text-7xl">
+                  {view.countdownLeft || 3}
+                </div>
+                {view.question.type && QUIZ_TYPE_LABELS[view.question.type] && (
+                  <p className="text-sm font-extrabold tracking-wide uppercase opacity-75">
+                    {QUIZ_TYPE_LABELS[view.question.type]}
+                  </p>
+                )}
+                <p className="mt-2 max-w-lg text-lg font-extrabold sm:text-2xl">
+                  {view.question.prompt || 'Which Surah matches this clue?'}
+                </p>
+              </section>
+            )}
+
+            {/* PHASE 3: ACTIVE QUESTION */}
             {view.phase === 'question' && view.question && (
-              <section className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <section
+                className={`flex flex-col ${isFullscreen ? 'min-h-0 flex-1 justify-center gap-3' : 'space-y-4'}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-[#101828] px-3.5 py-1.5 text-xs font-bold text-white sm:text-sm">
-                      Question {view.q + 1} / {view.total}
+                    <span className="rounded-full bg-[#101828] px-3.5 py-1 text-xs font-bold text-white">
+                      Q{view.q + 1} / {view.total}
                     </span>
                     {view.question.type && QUIZ_TYPE_LABELS[view.question.type] && (
-                      <span className="rounded-full bg-[#EEF4FF] px-3 py-1.5 text-xs font-bold text-[#196CFF]">
+                      <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-xs font-bold text-[#196CFF]">
                         {QUIZ_TYPE_LABELS[view.question.type]}
                       </span>
                     )}
-                    <span className="rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold text-[#475467] tabular-nums sm:text-sm">
+                    <span className="rounded-full border border-[#E4E7EC] bg-white px-3 py-1 text-xs font-bold text-[#475467] tabular-nums">
                       {view.answered} / {playerCount} answered
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     {session.host && (
-                      <button
-                        type="button"
-                        onClick={handleEndTimer}
-                        disabled={busy}
-                        className="rounded-full border border-[#D0D5DD] bg-white px-3.5 py-1.5 text-xs font-bold text-[#101828] hover:border-[#FF5A5F] hover:text-[#D92D20] sm:text-sm"
-                      >
-                        End Timer
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleExtendTimer}
+                          disabled={busy}
+                          className="rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#92400E]"
+                        >
+                          +10s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleEndTimer}
+                          disabled={busy}
+                          className="rounded-full border border-[#D0D5DD] bg-white px-3 py-1 text-xs font-bold text-[#101828] hover:border-[#FF5A5F]"
+                        >
+                          End Timer
+                        </button>
+                      </>
                     )}
                     <div
-                      className={`inline-flex min-w-[60px] items-center justify-center rounded-full px-3.5 py-1.5 text-sm font-extrabold tabular-nums ${
+                      className={`inline-flex min-w-[54px] items-center justify-center rounded-full px-3 py-1 text-sm font-extrabold tabular-nums ${
                         view.left <= 5
                           ? 'bg-[#FF5A5F] text-white'
                           : 'bg-[#FEF3C7] text-[#92400E]'
@@ -1163,7 +1681,7 @@ export default function PlayRoomPage() {
                   </div>
                 </div>
 
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E4E7EC]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E4E7EC]">
                   <div
                     className={`h-full rounded-full transition-[width] duration-700 ease-linear ${
                       view.left <= 5 ? 'bg-[#FF5A5F]' : 'bg-[#196CFF]'
@@ -1172,153 +1690,213 @@ export default function PlayRoomPage() {
                   />
                 </div>
 
-                <div className="rounded-2xl border border-[#E4E7EC] bg-white px-5 py-7 text-center sm:px-8 sm:py-10">
+                <div
+                  className={`rounded-2xl border px-5 text-center ${
+                    isFullscreen ? 'py-5 sm:py-6' : 'py-7 sm:px-8 sm:py-9'
+                  }`}
+                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                >
                   <p className="text-xs font-bold tracking-[0.12em] text-[#196CFF] uppercase sm:text-sm">
                     {view.question.prompt || 'Which Surah matches this clue?'}
                   </p>
 
-                  {/* Multi-Icon Combo OR Single Flat Vector Clue */}
                   {view.question.clues && view.question.clues.length > 1 ? (
-                    <div className="my-5 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+                    <div className="my-4 flex flex-wrap items-center justify-center gap-2.5">
                       {view.question.clues.map((ic, idx) => (
                         <span key={`${ic}-${idx}`} className="flex items-center gap-2.5">
-                          <span className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] text-[#196CFF] sm:h-20 sm:w-20">
-                            <FlatClueIcon clue={ic} className="h-9 w-9 sm:h-10 sm:w-10" />
+                          <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] text-[#196CFF] sm:h-18 sm:w-18">
+                            <FlatClueIcon clue={ic} className="h-8 w-8 sm:h-9 sm:w-9" />
                           </span>
                           {idx < view.question!.clues!.length - 1 && (
-                            <span className="text-2xl font-extrabold text-[#196CFF]">+</span>
+                            <span className="text-xl font-extrabold text-[#196CFF]">+</span>
                           )}
                         </span>
                       ))}
                     </div>
                   ) : !view.question.arabic && !view.question.translation && !view.question.audioUrl ? (
-                    <div className="my-5 flex justify-center">
-                      <span className="flex h-20 w-20 items-center justify-center rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] text-[#196CFF] sm:h-24 sm:w-24">
-                        <FlatClueIcon clue={view.question.clue} className="h-11 w-11 sm:h-12 sm:w-12" />
+                    <div className="my-4 flex justify-center">
+                      <span className="flex h-18 w-18 items-center justify-center rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] text-[#196CFF] sm:h-22 sm:w-22">
+                        <FlatClueIcon clue={view.question.clue} className="h-10 w-10 sm:h-11 sm:w-11" />
                       </span>
                     </div>
                   ) : (
-                    <div className="my-3 flex justify-center">
-                      <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#196CFF]">
-                        <FlatClueIcon clue={view.question.clue} className="h-6 w-6" />
+                    <div className="my-2.5 flex justify-center">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#196CFF]">
+                        <FlatClueIcon clue={view.question.clue} className="h-5 w-5" />
                       </span>
                     </div>
                   )}
 
-                  {/* Arabic Ayah (RTL in Scheherazade New) */}
                   {view.question.arabic && (
                     <p
                       dir="rtl"
-                      className="font-arabic mx-auto my-4 max-w-2xl rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-6 py-5 text-3xl font-normal text-[#101828] sm:text-4xl"
+                      className={`font-arabic mx-auto my-3 max-w-2xl rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-5 py-4 text-[#101828] ${
+                        isFullscreen ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
+                      }`}
                     >
                       {view.question.arabic}
                     </p>
                   )}
 
-                  {/* English Translation / Blank / Story Clue */}
                   {view.question.translation && (
-                    <p className="mx-auto my-3 max-w-2xl text-base leading-relaxed font-semibold text-[#344054] sm:text-lg">
+                    <p className="mx-auto my-2 max-w-2xl text-sm leading-relaxed font-semibold sm:text-lg">
                       {view.question.translation}
                     </p>
                   )}
 
-                  {/* Audio Recitation Player */}
+                  {/* Classroom-Synced Audio Guess */}
                   {view.question.audioUrl && (
-                    <div className="mx-auto my-4 max-w-md rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-3">
-                      <audio
-                        controls
-                        src={view.question.audioUrl}
-                        preload="auto"
-                        className="h-10 w-full"
-                      />
+                    <div className="mx-auto my-3 max-w-md rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-3 text-[#101828]">
+                      {session.host ? (
+                        <>
+                          <p className="mb-1.5 text-[11px] font-bold tracking-wider text-[#196CFF] uppercase">
+                            Play Recitation for the Room
+                          </p>
+                          <audio
+                            controls
+                            src={view.question.audioUrl}
+                            preload="auto"
+                            className="h-10 w-full"
+                          />
+                        </>
+                      ) : showPersonalAudio ? (
+                        <audio
+                          controls
+                          src={view.question.audioUrl}
+                          preload="auto"
+                          className="h-10 w-full"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 py-1">
+                          <p className="text-xs font-bold text-[#1E3A8A]">
+                            Listen to the recitation on the host screen
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setShowPersonalAudio(true)}
+                            className="rounded-lg bg-white px-3 py-1 text-[11px] font-bold text-[#196CFF] border border-[#BFDBFE]"
+                          >
+                            Playing remotely? Listen on my device
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  {/* Hint Pill */}
                   {view.question.hint && (
-                    <p className="mx-auto mb-3 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
+                    <p className="mx-auto mb-2 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
                       Hint: {view.question.hint}
                     </p>
                   )}
 
-                  {session.host ? (
-                    <p className="text-xs font-medium text-[#667085]">
-                      Auto-reveals as soon as everyone locks in an answer.
-                    </p>
-                  ) : picked !== null ? (
-                    <span className="inline-flex rounded-full bg-[#D1FAE5] px-4 py-1.5 text-xs font-bold text-[#047857]">
-                      Answer locked in — sit tight for the reveal
-                    </span>
-                  ) : (
-                    <p className="text-xs font-medium text-[#667085]">
-                      {view.settings.speedScoring
-                        ? 'Faster correct answers earn up to 1,000 points.'
-                        : 'Every correct answer earns 1,000 points.'}
-                    </p>
+                  {picked !== null && !session.host && (
+                    <div className="mt-2">
+                      <span className="inline-flex rounded-full bg-[#D1FAE5] px-4 py-1 text-xs font-bold text-[#047857]">
+                        Answer locked in — waiting for reveal
+                      </span>
+                    </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {view.question.options.map((opt, i) => {
-                    const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
-                    const isPicked = picked === i
-                    return (
+                {/* Type-Answer Input OR Multiple-Choice Options */}
+                {isTypeAnswer ? (
+                  session.host ? (
+                    <div
+                      className="rounded-xl border px-5 py-4 text-center text-sm font-bold"
+                      style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                    >
+                      Players are typing their Surah answer…
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={handleTypedSubmit}
+                      className="mx-auto flex w-full max-w-xl flex-col gap-2.5 sm:flex-row"
+                    >
+                      <input
+                        value={typedInput}
+                        disabled={picked !== null}
+                        onChange={e => setTypedInput(e.target.value)}
+                        placeholder="Type the Surah name (e.g. Al-Fil)"
+                        className="flex-1 rounded-xl border-2 border-[#4F46E5] bg-white px-4 py-3.5 text-base font-bold text-[#101828] focus:outline-none disabled:bg-[#F2F4F7]"
+                      />
                       <button
-                        key={opt}
-                        type="button"
-                        disabled={Boolean(session.host) || picked !== null}
-                        onClick={() => handleAnswer(i)}
-                        style={{ '--stagger-index': i } as React.CSSProperties}
-                        className={`stagger-item btn-slide flex w-full items-center justify-between gap-3 rounded-xl border-2 px-4 py-4 text-left disabled:cursor-default sm:px-5 sm:py-5 ${
-                          isPicked
-                            ? 'border-[#101828] bg-[#101828] text-white'
-                            : 'border-[#E4E7EC] bg-white text-[#101828] hover:border-[#196CFF]'
-                        }`}
+                        type="submit"
+                        disabled={picked !== null || !typedInput.trim()}
+                        className="btn-slide rounded-xl bg-[#4F46E5] px-6 py-3.5 text-sm font-extrabold text-white disabled:opacity-50"
                       >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${st.badge}`}
-                          >
-                            {st.letter}
-                          </span>
-                          <span className="truncate whitespace-nowrap text-base font-extrabold sm:text-[17px]">
-                            {opt}
-                          </span>
-                        </div>
-                        {isPicked && (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
-                            Locked
-                          </span>
-                        )}
+                        {picked !== null ? 'Locked' : 'Lock Answer'}
                       </button>
-                    )
-                  })}
-                </div>
+                    </form>
+                  )
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {view.question.options.map((opt, i) => {
+                      const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
+                      const isPicked = picked === i
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={Boolean(session.host) || picked !== null}
+                          onClick={() => handleAnswer(i)}
+                          className={`btn-slide flex w-full items-center justify-between gap-3 rounded-xl border-2 px-4 text-left disabled:cursor-default ${
+                            isFullscreen ? 'py-3' : 'py-4 sm:px-5 sm:py-5'
+                          } ${
+                            isPicked
+                              ? 'border-[#101828] bg-[#101828] text-white'
+                              : 'border-[#E4E7EC] bg-white text-[#101828] hover:border-[#196CFF]'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${st.badge}`}
+                            >
+                              {st.letter}
+                            </span>
+                            <span className="truncate text-sm font-extrabold sm:text-base">
+                              {opt}
+                            </span>
+                          </div>
+                          {isPicked && (
+                            <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase">
+                              Locked
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </section>
             )}
 
-            {/* PHASE 3: ANSWER REVEAL + VOTE DISTRIBUTION */}
+            {/* PHASE 4: ANSWER REVEAL */}
             {view.phase === 'reveal' && view.question && (
-              <section className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="rounded-full bg-[#101828] px-3.5 py-1.5 text-xs font-bold text-white sm:text-sm">
-                    Question {view.q + 1} · Answer Revealed
+              <section
+                className={`flex flex-col ${isFullscreen ? 'min-h-0 flex-1 justify-center gap-3' : 'space-y-4'}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full bg-[#101828] px-3.5 py-1 text-xs font-bold text-white">
+                    Q{view.q + 1} · Answer Revealed
                   </span>
-                  <span className="rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold text-[#475467] tabular-nums sm:text-sm">
+                  <span className="rounded-full border border-[#E4E7EC] bg-white px-3 py-1 text-xs font-bold text-[#475467] tabular-nums">
                     {totalVotes} {totalVotes === 1 ? 'response' : 'responses'}
                   </span>
                 </div>
 
-                <div className="flex flex-col items-center rounded-2xl border border-[#E4E7EC] bg-white px-6 py-6 text-center sm:flex-row sm:justify-between sm:text-left">
-                  <div className="flex items-center gap-4">
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#D1FAE5] text-[#0F9D7A]">
-                      <FlatClueIcon clue={view.question.clues?.[0] ?? view.question.clue} className="h-7 w-7" />
+                <div
+                  className="flex flex-col items-center rounded-2xl border px-5 py-4 text-center sm:flex-row sm:justify-between sm:text-left"
+                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                >
+                  <div className="flex items-center gap-3.5">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#D1FAE5] text-[#0F9D7A]">
+                      <FlatClueIcon clue={view.question.clues?.[0] ?? view.question.clue} className="h-6 w-6" />
                     </span>
                     <div>
-                      <p className="text-xs font-bold tracking-wider text-[#0F9D7A] uppercase">
+                      <p className="text-[11px] font-bold tracking-wider text-[#0F9D7A] uppercase">
                         Correct Answer
                       </p>
-                      <p className="text-2xl font-extrabold text-[#101828] sm:text-3xl">
+                      <p className="text-xl font-extrabold sm:text-3xl">
                         {view.question.answer !== null
                           ? view.question.options[view.question.answer]
                           : ''}
@@ -1328,20 +1906,20 @@ export default function PlayRoomPage() {
 
                   {!session.host && view.myRound && (
                     <div
-                      className={`mt-4 rounded-xl px-5 py-3 text-center sm:mt-0 sm:min-w-[160px] ${
+                      className={`mt-3 rounded-xl px-5 py-2.5 text-center sm:mt-0 ${
                         view.myRound.correct
                           ? 'bg-[#0F9D7A] text-white'
                           : 'bg-[#F4F1EA] text-[#101828]'
                       }`}
                     >
-                      <p className="text-[11px] font-bold tracking-wider uppercase opacity-90">
+                      <p className="text-[10px] font-bold uppercase opacity-90">
                         {view.myRound.correct
                           ? 'Correct'
                           : view.myRound.choice === null
                             ? 'Time Up'
                             : 'Not This Time'}
                       </p>
-                      <p className="mt-0.5 text-2xl font-extrabold tabular-nums">
+                      <p className="text-xl font-extrabold tabular-nums">
                         +{view.myRound.points} pts
                       </p>
                     </div>
@@ -1349,95 +1927,115 @@ export default function PlayRoomPage() {
                 </div>
 
                 {view.question.context && (
-                  <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/55 px-5 py-3.5 text-sm font-semibold text-[#065F46]">
-                    <span className="mr-2 rounded bg-[#0F9D7A] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
+                  <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/85 px-4 py-2.5 text-xs font-semibold text-[#065F46] sm:text-sm">
+                    <span className="mr-2 rounded bg-[#0F9D7A] px-2 py-0.5 text-[10px] font-bold text-white uppercase">
                       Learn
                     </span>
                     {view.question.context}
                   </div>
                 )}
 
-                {/* Mentimeter Vertical Column Bar Chart Reveal */}
-                <div className="rounded-2xl border border-[#E4E7EC] bg-white p-5 sm:p-8">
+                {/* Vote Distribution Bar Chart (toggleable with Hide Bars / H) */}
+                {!view.settings.hideResults && (
                   <div
-                    className={`grid h-56 items-end gap-3 border-b-2 border-[#E4E7EC] px-2 sm:h-64 sm:gap-6 ${
-                      view.question.options.length === 2 ? 'grid-cols-2' : 'grid-cols-4'
+                    className={`rounded-2xl border p-4 sm:p-6 ${
+                      isFullscreen ? 'flex min-h-0 flex-1 flex-col justify-end' : ''
                     }`}
+                    style={{ backgroundColor: theme.card, borderColor: theme.border }}
                   >
-                    {view.question.options.map((opt, i) => {
-                      const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
-                      const count = view.question?.counts?.[i] ?? 0
-                      const maxCount = Math.max(1, ...(view.question?.counts ?? [1]))
-                      const barPct = count > 0 ? Math.max(14, Math.round((count / maxCount) * 84)) : 4
-                      const isCorrect = view.question?.answer === i
-                      const isMyWrong = !session.host && view.myRound?.choice === i && !isCorrect
-
+                    {(() => {
+                      const labels = isTypeAnswer
+                        ? ['Correct', 'Incorrect']
+                        : view.question.options
+                      const colsClass =
+                        labels.length === 2 ? 'grid-cols-2' : 'grid-cols-4'
                       return (
-                        <div key={opt} className="flex h-full flex-col items-center justify-end gap-2">
-                          <div className="flex flex-col items-center gap-1">
-                            {isCorrect && (
-                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0F9D7A] text-white">
-                                <FlatCheckIcon className="h-3.5 w-3.5" />
-                              </span>
-                            )}
-                            {isMyWrong && (
-                              <span className="rounded-full bg-[#FFE4DE] px-2 py-0.5 text-[10px] font-bold text-[#D92D20] uppercase">
-                                You
-                              </span>
-                            )}
-                            <span className="text-sm font-extrabold text-[#101828] tabular-nums sm:text-base">
-                              {count}
-                            </span>
-                          </div>
+                        <>
                           <div
-                            className={`bar-vertical-animate w-full max-w-[96px] rounded-t-xl ${
-                              isCorrect ? 'bg-[#0F9D7A]' : count > 0 ? st.bar : 'bg-[#E4E7EC]'
+                            className={`grid items-end gap-3 border-b-2 px-2 sm:gap-6 ${colsClass} ${
+                              isFullscreen ? 'h-40 sm:h-48' : 'h-48 sm:h-56'
                             }`}
-                            style={{ height: barsReady ? `${barPct}%` : '4%' }}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-
-                  <div
-                    className={`mt-3 grid gap-3 text-center sm:gap-6 ${
-                      view.question.options.length === 2 ? 'grid-cols-2' : 'grid-cols-4'
-                    }`}
-                  >
-                    {view.question.options.map((opt, i) => {
-                      const count = view.question?.counts?.[i] ?? 0
-                      const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0
-                      const isCorrect = view.question?.answer === i
-                      return (
-                        <div key={opt} className="min-w-0">
-                          <p
-                            className={`truncate text-xs font-extrabold sm:text-sm ${
-                              isCorrect ? 'text-[#0F9D7A]' : 'text-[#101828]'
-                            }`}
+                            style={{ borderColor: theme.border }}
                           >
-                            {opt}
-                          </p>
-                          <p className="text-[11px] font-semibold text-[#667085] tabular-nums">
-                            {pct}%
-                          </p>
-                        </div>
+                            {labels.map((opt, i) => {
+                              const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
+                              const count = view.question?.counts?.[i] ?? 0
+                              const maxCount = Math.max(1, ...(view.question?.counts ?? [1]))
+                              const barPct =
+                                count > 0 ? Math.max(14, Math.round((count / maxCount) * 84)) : 4
+                              const isCorrect = isTypeAnswer
+                                ? i === 0
+                                : view.question?.answer === i
+                              return (
+                                <div
+                                  key={opt}
+                                  className="flex h-full flex-col items-center justify-end gap-1.5"
+                                >
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    {isCorrect && (
+                                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0F9D7A] text-white">
+                                        <FlatCheckIcon className="h-3 w-3" />
+                                      </span>
+                                    )}
+                                    <span className="text-xs font-extrabold tabular-nums sm:text-sm">
+                                      {count}
+                                    </span>
+                                  </div>
+                                  <div
+                                    className={`bar-vertical-animate w-full max-w-[92px] rounded-t-xl ${
+                                      isCorrect
+                                        ? 'bg-[#0F9D7A]'
+                                        : count > 0
+                                          ? st.bar
+                                          : 'bg-[#E4E7EC]'
+                                    }`}
+                                    style={{ height: barsReady ? `${barPct}%` : '4%' }}
+                                  />
+                                </div>
+                              )
+                            })}
+                          </div>
+                          <div className={`mt-2 grid gap-3 text-center sm:gap-6 ${colsClass}`}>
+                            {labels.map((opt, i) => {
+                              const count = view.question?.counts?.[i] ?? 0
+                              const pct =
+                                totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0
+                              const isCorrect = isTypeAnswer
+                                ? i === 0
+                                : view.question?.answer === i
+                              return (
+                                <div key={opt} className="min-w-0">
+                                  <p
+                                    className={`truncate text-xs font-extrabold sm:text-sm ${
+                                      isCorrect ? 'text-[#0F9D7A]' : ''
+                                    }`}
+                                  >
+                                    {opt}
+                                  </p>
+                                  <p className="text-[11px] font-semibold opacity-70 tabular-nums">
+                                    {pct}%
+                                  </p>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </>
                       )
-                    })}
+                    })()}
                   </div>
-                </div>
+                )}
 
-                {/* Live Flat Reactions Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E7EC] bg-white px-4 py-3 sm:px-5">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5"
+                  style={{ backgroundColor: theme.card, borderColor: theme.border }}
+                >
+                  <div className="flex flex-wrap gap-1.5">
                     {FLAT_REACTIONS.map(r => (
                       <button
                         key={r.id}
                         type="button"
                         onClick={() => sendReaction(r.id)}
-                        aria-label={r.label}
-                        title={r.label}
-                        className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#FAF9F6] transition-transform hover:scale-110 hover:border-[#196CFF] active:scale-95"
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#FAF9F6] hover:scale-110"
                         style={{ color: r.color }}
                       >
                         <FlatReactionIcon id={r.id} className="h-4 w-4" />
@@ -1446,55 +2044,75 @@ export default function PlayRoomPage() {
                   </div>
 
                   {session.host && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleNext}
-                      className="btn-slide flex items-center gap-2 rounded-xl bg-[#101828] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#1D2939] disabled:opacity-60"
-                    >
-                      <span>
-                        {busy
-                          ? 'Loading…'
-                          : view.q + 1 >= view.total
-                            ? 'See Final Results'
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handlePrev}
+                        className="rounded-xl border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#101828]"
+                      >
+                        ← Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleNext}
+                        className="btn-slide flex items-center gap-1.5 rounded-xl bg-[#101828] px-5 py-2 text-xs font-extrabold text-white sm:text-sm"
+                      >
+                        <span>
+                          {view.q + 1 >= view.total
+                            ? 'See Winners'
                             : view.settings.showLeaderboard
-                              ? 'Show Leaderboard'
+                              ? 'Leaderboard'
                               : 'Next Question'}
-                      </span>
-                      <span aria-hidden="true" className="btn-arrow">
-                        →
-                      </span>
-                    </button>
+                        </span>
+                        <span aria-hidden="true" className="btn-arrow">→</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </section>
             )}
 
-            {/* PHASE 4: DEDICATED ANIMATED LEADERBOARD */}
+            {/* PHASE 5: COMPACT PERIOD LEADERBOARD */}
             {view.phase === 'leaderboard' && (
-              <section className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <section
+                className={`flex flex-col ${isFullscreen ? 'min-h-0 flex-1 gap-3' : 'space-y-4'}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-bold tracking-[0.14em] text-[#196CFF] uppercase">
-                      Standings · After Q{view.q + 1}
+                    <p className="text-[11px] font-bold tracking-[0.14em] text-[#196CFF] uppercase">
+                      Standings · After Q{view.q + 1} of {view.total}
                     </p>
-                    <h1 className="mt-1 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
+                    <h1
+                      className={`font-extrabold tracking-[-0.03em] ${
+                        isFullscreen ? 'text-2xl sm:text-3xl' : 'text-2xl sm:text-4xl'
+                      }`}
+                    >
                       Leaderboard
                     </h1>
                   </div>
 
                   {session.host && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleNext}
-                      className="btn-slide flex items-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60"
-                    >
-                      <span>{busy ? 'Loading…' : 'Next Question'}</span>
-                      <span aria-hidden="true" className="btn-arrow">
-                        →
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handlePrev}
+                        className="rounded-xl border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#101828] sm:text-sm"
+                      >
+                        ← Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleNext}
+                        className="btn-slide flex items-center gap-1.5 rounded-xl bg-[#196CFF] px-5 py-2 text-xs font-extrabold text-white sm:text-sm"
+                      >
+                        <span>Next Question</span>
+                        <span aria-hidden="true" className="btn-arrow">→</span>
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -1504,160 +2122,53 @@ export default function PlayRoomPage() {
                   myId={session.id}
                   teamMode={view.settings.teamMode}
                   teamBoard={view.teamBoard}
+                  compact={isFullscreen}
+                  isDark={theme.isDark}
+                  roundIndex={view.q}
+                  totalRounds={view.total}
                 />
               </section>
             )}
 
-            {/* PHASE 5: FINAL RESULTS PODIUM + MULTI-COLOR CONFETTI */}
+            {/* PHASE 6: MENTIMETER 3-BEAT WINNER REVEAL */}
             {view.phase === 'finished' && (
-              <div className="space-y-6">
-                <section className="relative overflow-hidden rounded-2xl bg-[#101828] px-4 pt-10 pb-10 text-center sm:px-10 sm:pt-12 sm:pb-12">
-                  <ConfettiBurst />
-
-                  <div className="relative z-10 flex flex-col items-center">
-                    <span className="rounded-full bg-white/12 px-4 py-1 text-xs font-bold tracking-wide text-white uppercase">
-                      Final Standings · {view.total} Questions
-                    </span>
-                    <h1 className="mt-3 text-3xl font-extrabold tracking-[-0.04em] text-white sm:text-5xl">
-                      Final Results
-                    </h1>
-                    {myEntry && (
-                      <p className="mt-2.5 rounded-full bg-white/12 px-4 py-1 text-sm font-semibold text-[#DBEAFE]">
-                        You finished #{myRank} with {myEntry.score} pts
-                      </p>
-                    )}
-
-                    {view.board.length > 0 && (
-                      <div className="mt-8 grid w-full max-w-2xl grid-cols-3 items-end gap-2 sm:gap-4">
-                        {view.board[1] ? (
-                          <div className="rounded-t-2xl bg-[#196CFF] px-2 pt-4 pb-5 text-white sm:px-4 sm:pb-7">
-                            <PlayerAvatar avatarId={view.board[1].avatar} size="md" className="mx-auto ring-2 ring-white" />
-                            <p className="mt-2 text-xs font-extrabold sm:text-sm">2nd</p>
-                            <p className="mt-1 truncate text-xs font-bold sm:text-base">{view.board[1].name}</p>
-                            <p className="text-[11px] font-semibold text-[#DBEAFE] tabular-nums sm:text-sm">
-                              {view.board[1].score} pts
-                            </p>
-                          </div>
-                        ) : (
-                          <div />
-                        )}
-
-                        <div className="rounded-t-2xl bg-[#F5A623] px-2 pt-5 pb-8 text-[#101828] sm:px-4 sm:pb-11">
-                          <PlayerAvatar avatarId={view.board[0].avatar} size="lg" className="mx-auto ring-2 ring-white" />
-                          <p className="mt-2 text-xs font-extrabold uppercase sm:text-sm">Winner</p>
-                          <p className="mt-1 truncate text-sm font-extrabold sm:text-lg">{view.board[0].name}</p>
-                          <p className="text-xs font-bold tabular-nums sm:text-base">
-                            {view.board[0].score} pts
-                          </p>
-                        </div>
-
-                        {view.board[2] ? (
-                          <div className="rounded-t-2xl bg-[#FF5A5F] px-2 pt-3 pb-4 text-white sm:px-4 sm:pb-6">
-                            <PlayerAvatar avatarId={view.board[2].avatar} size="md" className="mx-auto ring-2 ring-white" />
-                            <p className="mt-2 text-xs font-extrabold sm:text-sm">3rd</p>
-                            <p className="mt-1 truncate text-xs font-bold sm:text-base">{view.board[2].name}</p>
-                            <p className="text-[11px] font-semibold text-[#FFE4DE] tabular-nums sm:text-sm">
-                              {view.board[2].score} pts
-                            </p>
-                          </div>
-                        ) : (
-                          <div />
-                        )}
-                      </div>
-                    )}
-
-                    <div className="mt-8 flex flex-wrap justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={handleHostNew}
-                        disabled={busy}
-                        className="btn-slide rounded-xl bg-white px-6 py-3 text-sm font-bold text-[#101828] hover:bg-[#EEF4FF] disabled:opacity-60"
-                      >
-                        {busy ? 'Creating…' : 'Host New Game'}
-                      </button>
-                      <Link
-                        href="/"
-                        className="btn-slide rounded-xl border border-white/30 bg-white/10 px-6 py-3 text-sm font-bold text-white hover:bg-white/20"
-                      >
-                        Back to Home
-                      </Link>
-                    </div>
-                  </div>
-                </section>
-
-                {view.settings.teamMode && view.teamBoard && view.teamBoard.length > 0 && (
-                  <section className="rounded-2xl border border-[#E4E7EC] bg-white p-5 sm:p-6">
-                    <h2 className="mb-3 text-lg font-extrabold text-[#101828]">Team Standings</h2>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      {view.teamBoard.map((tb, idx) => (
-                        <div
-                          key={tb.id}
-                          className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-4 text-center"
-                          style={{ borderTopWidth: '4px', borderTopColor: tb.color }}
-                        >
-                          <p className="text-[11px] font-bold tracking-wider uppercase" style={{ color: tb.text }}>
-                            #{idx + 1} · {tb.label}
-                          </p>
-                          <p className="mt-1 text-xl font-extrabold text-[#101828] tabular-nums">
-                            {tb.score} pts
-                          </p>
-                          <p className="text-[11px] font-medium text-[#667085]">
-                            {tb.members} {tb.members === 1 ? 'player' : 'players'}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                <section className="rounded-2xl border border-[#E4E7EC] bg-white p-5 sm:p-8">
-                  <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-lg font-extrabold text-[#101828] sm:text-xl">
-                      Full Rankings
-                    </h2>
-                    <span className="rounded-full bg-[#FAF9F6] px-3 py-1 text-xs font-bold text-[#475467] tabular-nums">
-                      {view.board.length} players
-                    </span>
-                  </div>
-                  <ol className="space-y-2">
-                    {view.board.slice(0, 50).map((p, i) => {
-                      const isMe = p.id === session.id
-                      return (
-                        <li
-                          key={p.id}
-                          className={`flex items-center justify-between rounded-xl px-4 py-3 ${
-                            isMe ? 'border border-[#196CFF] bg-[#EEF4FF]' : 'bg-[#FAF9F6]'
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-extrabold text-[#101828] tabular-nums">
-                              {i + 1}
-                            </span>
-                            <PlayerAvatar avatarId={p.avatar} size="sm" />
-                            <span className="truncate text-sm font-bold text-[#101828]">
-                              {p.name}
-                              {isMe && (
-                                <span className="ml-2 rounded-full bg-[#196CFF] px-2 py-0.5 text-[10px] font-bold text-white uppercase">
-                                  You
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                          <span className="shrink-0 text-sm font-extrabold text-[#196CFF] tabular-nums">
-                            {p.score} pts
-                          </span>
-                        </li>
-                      )
-                    })}
-                  </ol>
-                </section>
-              </div>
+              <MentimeterWinners
+                code={rawCode}
+                title={view.title ?? 'Surah Quiz'}
+                totalQuestions={view.total}
+                board={view.board}
+                teamMode={view.settings.teamMode}
+                teamBoard={view.teamBoard}
+                roomStats={view.roomStats}
+                missedQuestions={view.missedQuestions ?? undefined}
+                myId={session.id}
+                isHost={Boolean(session.host)}
+                fullscreen={isFullscreen}
+                theme={theme}
+                busy={busy}
+                onPlayAgain={handlePlayAgain}
+                onHostNew={handleHostNew}
+              />
             )}
           </div>
         )}
       </main>
 
-      <Footer />
+      {!isFullscreen && <Footer />}
     </div>
+  )
+}
+
+export default function PlayRoomPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-sm font-bold text-[#196CFF]">
+          Loading room…
+        </div>
+      }
+    >
+      <PlayRoomInner />
+    </Suspense>
   )
 }

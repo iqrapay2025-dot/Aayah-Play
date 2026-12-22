@@ -6,7 +6,15 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { AvatarId, AvatarPicker, PlayerAvatar, getRandomAvatar } from '@/components/Avatars'
 import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
-import { TEAMS, TeamId, formatRoomCode, writeSession } from '@/lib/game/session'
+import { TEAMS, TeamId, formatRoomCode, getActiveTeams, writeSession } from '@/lib/game/session'
+
+type RoomMeta = {
+  title: string
+  phase: string
+  teamMode: boolean
+  teamCount: number
+  allowLateJoin: boolean
+}
 
 function JoinFormInner() {
   const router = useRouter()
@@ -15,6 +23,8 @@ function JoinFormInner() {
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState<AvatarId>('crescent')
   const [team, setTeam] = useState<TeamId | ''>('')
+  const [roomMeta, setRoomMeta] = useState<RoomMeta | null>(null)
+  const [roomStatus, setRoomStatus] = useState<'idle' | 'loading' | 'found' | 'missing'>('idle')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -31,6 +41,41 @@ function JoinFormInner() {
       setTimeout(() => codeRef.current?.focus(), 180)
     }
   }, [searchParams])
+
+  useEffect(() => {
+    const clean = code.replace(/\D/g, '').slice(0, 6)
+    if (clean.length < 6) {
+      setRoomMeta(null)
+      setRoomStatus('idle')
+      setTeam('')
+      return
+    }
+    const ctrl = new AbortController()
+    setRoomStatus('loading')
+    fetch(`/api/game?code=${clean}&meta=1`, { cache: 'no-store', signal: ctrl.signal })
+      .then(async res => {
+        if (!res.ok) {
+          setRoomMeta(null)
+          setRoomStatus('missing')
+          setTeam('')
+          return
+        }
+        const data = (await res.json()) as RoomMeta
+        setRoomMeta(data)
+        setRoomStatus('found')
+        setTeam(prev => {
+          if (!data.teamMode || !prev) return ''
+          const activeIds = getActiveTeams(data.teamCount).map(t => t.id)
+          return activeIds.includes(prev) ? prev : ''
+        })
+      })
+      .catch(() => {
+        if (ctrl.signal.aborted) return
+        setRoomMeta(null)
+        setRoomStatus('idle')
+      })
+    return () => ctrl.abort()
+  }, [code])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -127,6 +172,21 @@ function JoinFormInner() {
                 }}
                 className="w-full rounded-xl border border-[#D0D5DD] bg-[#FAF9F6] px-4 py-3 text-xl font-extrabold tracking-[0.2em] text-[#101828] placeholder:font-semibold placeholder:tracking-[0.16em] placeholder:text-[#98A2B3] tabular-nums transition-colors focus:border-[#196CFF] focus:bg-white focus:outline-none"
               />
+              {roomStatus === 'loading' && (
+                <p className="mt-1.5 text-[11px] font-semibold text-[#667085]">
+                  Checking room…
+                </p>
+              )}
+              {roomStatus === 'found' && roomMeta && (
+                <p className="mt-1.5 truncate text-[11px] font-bold text-[#047857]">
+                  Found: {roomMeta.title}
+                </p>
+              )}
+              {roomStatus === 'missing' && (
+                <p className="mt-1.5 text-[11px] font-bold text-[#D92D20]">
+                  No active room found for this code
+                </p>
+              )}
             </div>
 
             <div>
@@ -167,49 +227,54 @@ function JoinFormInner() {
             <AvatarPicker value={avatar} onChange={setAvatar} />
           </div>
 
-          <div className="mt-6">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-xs font-bold tracking-wider text-[#344054] uppercase">
-                Team <span className="font-medium normal-case text-[#667085]">(used when host enables Team Mode)</span>
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setTeam('')}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
-                  team === ''
-                    ? 'border-[#101828] bg-[#101828] text-white'
-                    : 'border-[#E4E7EC] bg-white text-[#475467] hover:border-[#101828]'
-                }`}
-              >
-                Auto
-              </button>
-              {TEAMS.map(t => (
+          {roomMeta?.teamMode && (
+            <div className="mt-6">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-xs font-bold tracking-wider text-[#344054] uppercase">
+                  Choose Team{' '}
+                  <span className="font-medium normal-case text-[#667085]">
+                    ({roomMeta.teamCount} active teams in this room)
+                  </span>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
                 <button
-                  key={t.id}
                   type="button"
-                  onClick={() => setTeam(t.id)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
-                    team === t.id
-                      ? 'text-white'
-                      : 'border-[#E4E7EC] bg-white text-[#101828] hover:border-[#93C5FD]'
+                  onClick={() => setTeam('')}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                    team === ''
+                      ? 'border-[#101828] bg-[#101828] text-white'
+                      : 'border-[#E4E7EC] bg-white text-[#475467] hover:border-[#101828]'
                   }`}
-                  style={
-                    team === t.id
-                      ? { backgroundColor: t.bg, borderColor: t.bg }
-                      : undefined
-                  }
                 >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: team === t.id ? '#FFFFFF' : t.bg }}
-                  />
-                  <span>{t.label}</span>
+                  Auto
                 </button>
-              ))}
+                {getActiveTeams(roomMeta.teamCount).map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTeam(t.id)}
+                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                      team === t.id
+                        ? 'text-white'
+                        : 'border-[#E4E7EC] bg-white text-[#101828] hover:border-[#93C5FD]'
+                    }`}
+                    style={
+                      team === t.id
+                        ? { backgroundColor: t.bg, borderColor: t.bg }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: team === t.id ? '#FFFFFF' : t.bg }}
+                    />
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {err && (
             <div
@@ -269,7 +334,7 @@ function JoinFormInner() {
 
 export function JoinClient() {
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#101828]">
+    <div className="calligraphy-bg flex min-h-screen flex-col bg-[#FAF9F6] text-[#101828]">
       <Navbar />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-6 sm:pt-8 lg:px-8">
         <Suspense

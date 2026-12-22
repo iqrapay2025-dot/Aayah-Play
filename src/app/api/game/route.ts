@@ -1,23 +1,33 @@
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
 import { QUESTIONS } from '@/lib/game/questions'
 import { checkRateLimit } from '@/lib/game/ratelimit'
-import { TEAMS, TeamId } from '@/lib/game/session'
+import { TEAMS, TeamId, getActiveTeams } from '@/lib/game/session'
 import { getStore } from '@/lib/game/store'
-import { ALL_QUIZ_TYPES, QuizQuestion, QuizType, lookupSurahContext } from '@/lib/game/surahs'
+import {
+  ALL_QUIZ_TYPES,
+  QuizQuestion,
+  QuizType,
+  generateQuestions,
+  lookupSurahContext,
+  normalizeTypedAnswer,
+} from '@/lib/game/surahs'
+import { PresenterThemeId, isValidTheme } from '@/lib/game/themes'
 
 const VALID_TYPES = new Set<string>(ALL_QUIZ_TYPES)
 
 export const dynamic = 'force-dynamic'
 
-export type Phase = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'finished'
+export type Phase = 'lobby' | 'countdown' | 'question' | 'reveal' | 'leaderboard' | 'finished'
 
 export type RoomSettings = {
   seconds: 10 | 15 | 20 | 30
   speedScoring: boolean
   showLeaderboard: boolean
   teamMode: boolean
-  teamCount: 2 | 3 | 4
+  teamCount: number
   allowLateJoin: boolean
+  theme: PresenterThemeId
+  hideResults: boolean
 }
 
 export type ReactionItem = {
@@ -34,11 +44,55 @@ type Room = {
   phase: Phase
   at: number
   revealAt: number
+  extraSeconds?: number
+  usedKeys?: string[]
+  answeredQs?: number[]
   settings?: Partial<RoomSettings>
   reactions?: ReactionItem[]
 }
 
 const TTL = 7200
+const COUNTDOWN_MS = 3000
+const ROOM_CACHE_TTL_MS = 1000
+const MAX_CACHE_ENTRIES = 200
+
+type RoomSnapshot = {
+  at: number
+  wasReveal: boolean
+  wasFinished: boolean
+  room: Room
+  settings: RoomSettings
+  roomQuestions: QuizQuestion[]
+  players: Record<string, string>
+  avatars: Record<string, string>
+  teams: Record<string, string>
+  scores: Record<string, number>
+  prevScores: Record<string, number>
+  streaks: Record<string, number>
+  bestStreaks: Record<string, number>
+  correctCounts: Record<string, number>
+  totalTimeMs: Record<string, number>
+  answeredCounts: Record<string, number>
+  answersMap: Record<string, string>
+  ptsMap: Record<string, string>
+  timesMap: Record<string, string>
+  allAnswersByQ: Record<number, Record<string, string>>
+}
+
+const roomCache = new Map<string, RoomSnapshot>()
+
+function invalidateRoomCache(code: string): void {
+  roomCache.delete(code)
+}
+
+function setCachedSnapshot(code: string, snapshot: RoomSnapshot): void {
+  if (roomCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = roomCache.keys().next().value
+    if (oldestKey) roomCache.delete(oldestKey)
+  }
+  roomCache.set(code, snapshot)
+}
+
 const DEFAULT_SETTINGS: RoomSettings = {
   seconds: 20,
   speedScoring: true,
@@ -46,7 +100,10 @@ const DEFAULT_SETTINGS: RoomSettings = {
   teamMode: false,
   teamCount: 2,
   allowLateJoin: true,
+  theme: 'alabaster',
+  hideResults: false,
 }
+
 const VALID_AVATARS = new Set([
   'crescent',
   'compass',
@@ -59,7 +116,31 @@ const VALID_AVATARS = new Set([
   'shield',
   'dome',
 ])
-const VALID_TEAMS = new Set<TeamId>(['cobalt', 'coral', 'emerald', 'marigold'])
+const VALID_TEAMS = new Set<TeamId>(TEAMS.map(t => t.id))
+
+const clampTeamCount = (raw: unknown, fallback = 2): number => {
+  const n = Math.floor(Number(raw))
+  if (!Number.isFinite(n) || n < 2) return fallback
+  return Math.min(TEAMS.length, n)
+}
+
+const questionKeyOf = (q: QuizQuestion | undefined): string | null => {
+  if (!q) return null
+  if (q.key && q.key.trim()) return q.key.trim()
+  return `${q.type ?? 'classic'}:${q.prompt ?? q.clue}`
+}
+
+const addUnique = (arr: string[] | undefined, value: string | null): string[] => {
+  const next = arr ? [...arr] : []
+  if (value && !next.includes(value)) next.push(value)
+  return next.slice(-300)
+}
+
+const addUniqueNum = (arr: number[] | undefined, value: number): number[] => {
+  const next = arr ? [...arr] : []
+  if (value >= 0 && !next.includes(value)) next.push(value)
+  return next
+}
 const VALID_REACTIONS = new Map<string, string>([
   ['thumbs-up', 'thumbs-up'],
   ['👍', 'thumbs-up'],
@@ -95,11 +176,10 @@ const getRoomSettings = (room: Room): RoomSettings => ({
   speedScoring: room.settings?.speedScoring !== false,
   showLeaderboard: room.settings?.showLeaderboard !== false,
   teamMode: room.settings?.teamMode === true,
-  teamCount:
-    room.settings?.teamCount === 3 || room.settings?.teamCount === 4
-      ? room.settings.teamCount
-      : 2,
+  teamCount: clampTeamCount(room.settings?.teamCount, 2),
   allowLateJoin: room.settings?.allowLateJoin !== false,
+  theme: isValidTheme(room.settings?.theme) ? room.settings.theme : 'alabaster',
+  hideResults: room.settings?.hideResults === true,
 })
 
 const getRoomQuestions = (room: Room): QuizQuestion[] => {
@@ -114,26 +194,109 @@ const getRoomQuestions = (room: Room): QuizQuestion[] => {
   }))
 }
 
+function computeTiming(
+  room: Room,
+  settings: RoomSettings,
+  roomQuestions: QuizQuestion[],
+  now: number
+): {
+  effectivePhase: Phase
+  countdownLeft: number
+  questionStartAt: number
+  totalSeconds: number
+  timeLeft: number
+} {
+  const q = roomQuestions[room.q]
+  const totalSeconds = settings.seconds + Math.max(0, room.extraSeconds ?? 0)
+
+  if (room.phase === 'countdown' && q) {
+    const countdownEnd = room.at + COUNTDOWN_MS
+    if (now < countdownEnd) {
+      return {
+        effectivePhase: 'countdown',
+        countdownLeft: Math.max(1, Math.ceil((countdownEnd - now) / 1000)),
+        questionStartAt: countdownEnd,
+        totalSeconds,
+        timeLeft: totalSeconds,
+      }
+    }
+    const qEnd = countdownEnd + totalSeconds * 1000
+    if (now >= qEnd) {
+      return {
+        effectivePhase: 'reveal',
+        countdownLeft: 0,
+        questionStartAt: countdownEnd,
+        totalSeconds,
+        timeLeft: 0,
+      }
+    }
+    return {
+      effectivePhase: 'question',
+      countdownLeft: 0,
+      questionStartAt: countdownEnd,
+      totalSeconds,
+      timeLeft: Math.max(0, Math.ceil((qEnd - now) / 1000)),
+    }
+  }
+
+  if (room.phase === 'question' && q) {
+    const qEnd = room.at + totalSeconds * 1000
+    if (now >= qEnd) {
+      return {
+        effectivePhase: 'reveal',
+        countdownLeft: 0,
+        questionStartAt: room.at,
+        totalSeconds,
+        timeLeft: 0,
+      }
+    }
+    return {
+      effectivePhase: 'question',
+      countdownLeft: 0,
+      questionStartAt: room.at,
+      totalSeconds,
+      timeLeft: Math.max(0, Math.ceil((qEnd - now) / 1000)),
+    }
+  }
+
+  return {
+    effectivePhase: room.phase,
+    countdownLeft: 0,
+    questionStartAt: room.at,
+    totalSeconds,
+    timeLeft: 0,
+  }
+}
+
 function sanitizeQuestions(input: unknown): QuizQuestion[] | null {
   if (!Array.isArray(input) || input.length === 0) return null
   const out: QuizQuestion[] = []
   for (const raw of input.slice(0, 50)) {
     if (!raw || typeof raw !== 'object') return null
     const obj = raw as Record<string, unknown>
-    const clue = String(obj.clue ?? '').trim().slice(0, 24) || '📖'
+    const rawType = String(obj.type ?? '').trim()
+    const type = VALID_TYPES.has(rawType) ? (rawType as QuizType) : undefined
+    const clue = String(obj.clue ?? '').trim().slice(0, 24) || 'book'
     const prompt = String(obj.prompt ?? 'Which Surah matches this clue?').trim().slice(0, 140)
     const rawOptions = Array.isArray(obj.options) ? obj.options : []
     const options = rawOptions
       .slice(0, 4)
-      .map(o => String(o ?? '').trim().slice(0, 40))
+      .map(o => String(o ?? '').trim().slice(0, 48))
       .filter(Boolean)
     const answer = Number(obj.answer)
-    if (options.length < 2 || !Number.isInteger(answer) || answer < 0 || answer >= options.length) {
+    const minOpts = type === 'type-answer' ? 1 : 2
+    if (
+      options.length < minOpts ||
+      !Number.isInteger(answer) ||
+      answer < 0 ||
+      answer >= options.length
+    ) {
       return null
     }
+    const acceptedAnswers = Array.isArray(obj.acceptedAnswers)
+      ? obj.acceptedAnswers.slice(0, 12).map(a => String(a ?? '').trim().slice(0, 60)).filter(Boolean)
+      : undefined
     const explanation = String(obj.explanation ?? '').trim().slice(0, 260)
-    const rawType = String(obj.type ?? '').trim()
-    const type = VALID_TYPES.has(rawType) ? (rawType as QuizType) : undefined
     const clues = Array.isArray(obj.clues)
       ? obj.clues.slice(0, 4).map(c => String(c ?? '').trim().slice(0, 12)).filter(Boolean)
       : undefined
@@ -142,8 +305,10 @@ function sanitizeQuestions(input: unknown): QuizQuestion[] | null {
     const hint = String(obj.hint ?? '').trim().slice(0, 140) || undefined
     const rawAudio = String(obj.audioUrl ?? '').trim()
     const audioUrl = rawAudio.startsWith('https://') ? rawAudio.slice(0, 300) : undefined
+    const key = typeof obj.key === 'string' && obj.key.trim() ? obj.key.trim().slice(0, 64) : undefined
 
     out.push({
+      ...(key ? { key } : {}),
       ...(type ? { type } : {}),
       clue,
       ...(clues && clues.length > 0 ? { clues } : {}),
@@ -153,6 +318,7 @@ function sanitizeQuestions(input: unknown): QuizQuestion[] | null {
       ...(hint ? { hint } : {}),
       ...(audioUrl ? { audioUrl } : {}),
       options,
+      ...(acceptedAnswers && acceptedAnswers.length > 0 ? { acceptedAnswers } : {}),
       answer,
       ...(explanation ? { explanation } : {}),
     })
@@ -164,7 +330,6 @@ function sanitizeSettings(input: unknown, fallback: RoomSettings = DEFAULT_SETTI
   if (!input || typeof input !== 'object') return { ...fallback }
   const obj = input as Record<string, unknown>
   const rawSec = Number(obj.seconds)
-  const rawTeams = Number(obj.teamCount)
   return {
     seconds:
       rawSec === 10 || rawSec === 15 || rawSec === 20 || rawSec === 30
@@ -176,11 +341,14 @@ function sanitizeSettings(input: unknown, fallback: RoomSettings = DEFAULT_SETTI
       typeof obj.showLeaderboard === 'boolean' ? obj.showLeaderboard : fallback.showLeaderboard,
     teamMode: typeof obj.teamMode === 'boolean' ? obj.teamMode : fallback.teamMode,
     teamCount:
-      rawTeams === 2 || rawTeams === 3 || rawTeams === 4
-        ? rawTeams
+      obj.teamCount !== undefined
+        ? clampTeamCount(obj.teamCount, fallback.teamCount)
         : fallback.teamCount,
     allowLateJoin:
       typeof obj.allowLateJoin === 'boolean' ? obj.allowLateJoin : fallback.allowLateJoin,
+    theme: isValidTheme(obj.theme) ? obj.theme : fallback.theme,
+    hideResults:
+      typeof obj.hideResults === 'boolean' ? obj.hideResults : fallback.hideResults,
   }
 }
 
@@ -188,38 +356,181 @@ export async function GET(req: Request) {
   const u = new URL(req.url).searchParams
   const code = normalizeCode(u.get('code'))
   const playerId = u.get('playerId')?.trim() || ''
+  const hostToken = u.get('host')?.trim() || ''
+  const metaOnly = u.get('meta') === '1'
   if (!code) return bad('Game not found', 404)
 
+  const now = Date.now()
   const r = getStore()
   const k = `game:${code}`
-  const room = await r.get<Room>(k)
-  if (!room) return bad('Game not found', 404)
 
-  const settings = getRoomSettings(room)
-  const roomQuestions = getRoomQuestions(room)
-  const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
-  const avatars = (await r.hgetall<Record<string, string>>(`${k}:avatars`)) ?? {}
-  const teams = (await r.hgetall<Record<string, string>>(`${k}:teams`)) ?? {}
-  const scores = (await r.hgetall<Record<string, number>>(`${k}:scores`)) ?? {}
-  const prevScores = (await r.hgetall<Record<string, number>>(`${k}:prevScores`)) ?? {}
+  let cached = roomCache.get(code)
+  if (cached && now - cached.at > ROOM_CACHE_TTL_MS) {
+    roomCache.delete(code)
+    cached = undefined
+  }
+
+  if (metaOnly) {
+    const room = cached ? cached.room : await r.get<Room>(k)
+    if (!room) return bad('Game not found', 404)
+    const settings = getRoomSettings(room)
+    const roomQuestions = getRoomQuestions(room)
+    const timing = computeTiming(room, settings, roomQuestions, now)
+    return Response.json({
+      exists: true,
+      title: room.title ?? 'Surah Emoji Classics',
+      phase: timing.effectivePhase,
+      teamMode: settings.teamMode,
+      teamCount: settings.teamCount,
+      allowLateJoin: settings.allowLateJoin,
+    })
+  }
+
+  // Bypass cache if timer transitioned into reveal or finished since cached snapshot
+  if (cached) {
+    const timingNow = computeTiming(cached.room, cached.settings, cached.roomQuestions, now)
+    const needRevealNow =
+      timingNow.effectivePhase === 'reveal' || timingNow.effectivePhase === 'leaderboard'
+    const needFinishedNow = timingNow.effectivePhase === 'finished'
+    if ((needRevealNow && !cached.wasReveal) || (needFinishedNow && !cached.wasFinished)) {
+      cached = undefined
+    }
+  }
+
+  let snapshot = cached
+  if (!snapshot) {
+    const room = await r.get<Room>(k)
+    if (!room) return bad('Game not found', 404)
+
+    const settings = getRoomSettings(room)
+    const roomQuestions = getRoomQuestions(room)
+    const q = roomQuestions[room.q]
+    const timing = computeTiming(room, settings, roomQuestions, now)
+    const needReveal = Boolean(
+      q && (timing.effectivePhase === 'reveal' || timing.effectivePhase === 'leaderboard')
+    )
+    const needFinished = timing.effectivePhase === 'finished'
+    const needPrevScores =
+      timing.effectivePhase !== 'lobby' &&
+      timing.effectivePhase !== 'countdown' &&
+      timing.effectivePhase !== 'question'
+
+    const [
+      playersRes,
+      avatarsRes,
+      teamsRes,
+      scoresRes,
+      prevScoresRes,
+      streaksRes,
+      bestStreaksRes,
+      correctCountsRes,
+      totalTimeMsRes,
+      answeredCountsRes,
+      answersRes,
+      ptsRes,
+      timesRes,
+    ] = await Promise.all([
+      r.hgetall<Record<string, string>>(`${k}:names`),
+      r.hgetall<Record<string, string>>(`${k}:avatars`),
+      settings.teamMode
+        ? r.hgetall<Record<string, string>>(`${k}:teams`)
+        : Promise.resolve(null),
+      r.hgetall<Record<string, number>>(`${k}:scores`),
+      needPrevScores
+        ? r.hgetall<Record<string, number>>(`${k}:prevScores`)
+        : Promise.resolve(null),
+      r.hgetall<Record<string, number>>(`${k}:streaks`),
+      r.hgetall<Record<string, number>>(`${k}:bestStreaks`),
+      r.hgetall<Record<string, number>>(`${k}:correctCount`),
+      needFinished
+        ? r.hgetall<Record<string, number>>(`${k}:totalTimeMs`)
+        : Promise.resolve(null),
+      needFinished
+        ? r.hgetall<Record<string, number>>(`${k}:answeredCount`)
+        : Promise.resolve(null),
+      q ? r.hgetall<Record<string, string>>(`${k}:a${room.q}`) : Promise.resolve(null),
+      q ? r.hgetall<Record<string, string>>(`${k}:pts${room.q}`) : Promise.resolve(null),
+      needReveal ? r.hgetall<Record<string, string>>(`${k}:times${room.q}`) : Promise.resolve(null),
+    ])
+
+    const allAnswersByQ: Record<number, Record<string, string>> = {}
+    if (needFinished) {
+      const fetchedAll = await Promise.all(
+        roomQuestions.map((_, qi) => r.hgetall<Record<string, string>>(`${k}:a${qi}`))
+      )
+      fetchedAll.forEach((m, qi) => {
+        if (m) allAnswersByQ[qi] = m
+      })
+    }
+
+    snapshot = {
+      at: now,
+      wasReveal: needReveal,
+      wasFinished: needFinished,
+      room,
+      settings,
+      roomQuestions,
+      players: playersRes ?? {},
+      avatars: avatarsRes ?? {},
+      teams: teamsRes ?? {},
+      scores: scoresRes ?? {},
+      prevScores: prevScoresRes ?? {},
+      streaks: streaksRes ?? {},
+      bestStreaks: bestStreaksRes ?? {},
+      correctCounts: correctCountsRes ?? {},
+      totalTimeMs: totalTimeMsRes ?? {},
+      answeredCounts: answeredCountsRes ?? {},
+      answersMap: answersRes ?? {},
+      ptsMap: ptsRes ?? {},
+      timesMap: timesRes ?? {},
+      allAnswersByQ,
+    }
+    setCachedSnapshot(code, snapshot)
+  }
+
+  const {
+    room,
+    settings,
+    roomQuestions,
+    players,
+    avatars,
+    teams,
+    scores,
+    prevScores,
+    streaks,
+    bestStreaks,
+    correctCounts,
+    totalTimeMs,
+    answeredCounts,
+    answersMap,
+    ptsMap,
+    timesMap,
+    allAnswersByQ,
+  } = snapshot
 
   const q = roomQuestions[room.q]
-  const now = Date.now()
-  const timeUp = Boolean(q && now >= room.at + settings.seconds * 1000)
+  const timing = computeTiming(room, settings, roomQuestions, now)
+  const isHostCaller = Boolean(hostToken && hostToken === room.host)
 
-  const effectivePhase: Phase =
-    room.phase === 'question' && timeUp ? 'reveal' : room.phase
-
-  const answered = q ? await r.hlen(`${k}:a${room.q}`) : 0
-  const showAnswer = Boolean(q && (effectivePhase === 'reveal' || effectivePhase === 'leaderboard'))
+  const answered = q ? Object.keys(answersMap).length : 0
+  const showAnswer = Boolean(
+    q && (timing.effectivePhase === 'reveal' || timing.effectivePhase === 'leaderboard')
+  )
 
   let counts: number[] | null = null
   let fastestId: string | null = null
   let myRound: { choice: number | null; points: number; correct: boolean } | null = null
 
-  if (q && (showAnswer || playerId)) {
-    const answersMap = (await r.hgetall<Record<string, string>>(`${k}:a${room.q}`)) ?? {}
-    if (showAnswer) {
+  if (q && showAnswer) {
+    if (q.type === 'type-answer') {
+      let correctTotal = 0
+      let wrongTotal = 0
+      for (const rawChoice of Object.values(answersMap)) {
+        if (Number(rawChoice) === 0) correctTotal += 1
+        else wrongTotal += 1
+      }
+      counts = [correctTotal, wrongTotal]
+    } else {
       counts = q.options.map(() => 0)
       for (const rawChoice of Object.values(answersMap)) {
         const idx = Number(rawChoice)
@@ -227,26 +538,24 @@ export async function GET(req: Request) {
           counts[idx] += 1
         }
       }
-      const timesMap = (await r.hgetall<Record<string, string>>(`${k}:times${room.q}`)) ?? {}
-      let bestMs = Infinity
-      for (const [id, rawMs] of Object.entries(timesMap)) {
-        const ms = Number(rawMs)
-        if (Number.isFinite(ms) && ms > 0 && ms < bestMs) {
-          bestMs = ms
-          fastestId = id
-        }
+    }
+    let bestMs = Infinity
+    for (const [id, rawMs] of Object.entries(timesMap)) {
+      const ms = Number(rawMs)
+      if (Number.isFinite(ms) && ms > 0 && ms < bestMs) {
+        bestMs = ms
+        fastestId = id
       }
     }
-    if (playerId && Object.prototype.hasOwnProperty.call(players, playerId)) {
-      const ptsMap = (await r.hgetall<Record<string, string>>(`${k}:pts${room.q}`)) ?? {}
-      const hasAnswered = Object.prototype.hasOwnProperty.call(answersMap, playerId)
-      const choice = hasAnswered ? Number(answersMap[playerId]) : null
-      const points = hasAnswered ? Number(ptsMap[playerId] ?? 0) : 0
-      myRound = {
-        choice,
-        points,
-        correct: choice === q.answer,
-      }
+  }
+  if (q && playerId && Object.prototype.hasOwnProperty.call(players, playerId)) {
+    const hasAnswered = Object.prototype.hasOwnProperty.call(answersMap, playerId)
+    const choice = hasAnswered ? Number(answersMap[playerId]) : null
+    const points = hasAnswered ? Number(ptsMap[playerId] ?? 0) : 0
+    myRound = {
+      choice,
+      points,
+      correct: choice === q.answer,
     }
   }
 
@@ -255,6 +564,12 @@ export async function GET(req: Request) {
       const score = Number(scores[id] ?? 0)
       const prevScore = Number(prevScores[id] ?? 0)
       const team = sanitizeTeam(teams[id])
+      const streak = Number(streaks[id] ?? 0)
+      const bestStreak = Number(bestStreaks[id] ?? streak)
+      const correctCount = Number(correctCounts[id] ?? 0)
+      const ansCnt = Number(answeredCounts[id] ?? 0)
+      const timeSum = Number(totalTimeMs[id] ?? 0)
+      const avgTimeSec = ansCnt > 0 ? Number((timeSum / ansCnt / 1000).toFixed(1)) : null
       return {
         id,
         name: String(name),
@@ -263,6 +578,10 @@ export async function GET(req: Request) {
         score,
         prevScore,
         delta: Math.max(0, score - prevScore),
+        streak,
+        bestStreak,
+        correctCount,
+        avgTimeSec,
       }
     })
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
@@ -291,21 +610,92 @@ export async function GET(req: Request) {
     })
     .sort((a, b) => b.score - a.score)
 
+  let roomStats: {
+    overallAccuracy: number
+    totalResponses: number
+    toughestQuestionIndex: number | null
+    toughestQuestionPrompt: string | null
+    toughestQuestionPct: number | null
+  } | null = null
+
+  type MissedItem = {
+    q: number
+    prompt: string
+    arabic: string | null
+    translation: string | null
+    correctAnswer: string
+    context: string | null
+  }
+  let missedQuestions: MissedItem[] | null = null
+
+  if (timing.effectivePhase === 'finished') {
+    let totalResp = 0
+    let totalCorr = 0
+    let toughestIdx: number | null = null
+    let toughestPct = 101
+    const missed: MissedItem[] = []
+
+    roomQuestions.forEach((rq, qi) => {
+      const ansMap = allAnswersByQ[qi] ?? {}
+      const entries = Object.entries(ansMap)
+      const qTotal = entries.length
+      let qCorr = 0
+      for (const [, rawVal] of entries) {
+        if (Number(rawVal) === rq.answer) qCorr += 1
+      }
+      totalResp += qTotal
+      totalCorr += qCorr
+      if (qTotal > 0) {
+        const pct = Math.round((qCorr / qTotal) * 100)
+        if (pct < toughestPct) {
+          toughestPct = pct
+          toughestIdx = qi
+        }
+      }
+      if (playerId && Object.prototype.hasOwnProperty.call(players, playerId)) {
+        const myChoice = Object.prototype.hasOwnProperty.call(ansMap, playerId)
+          ? Number(ansMap[playerId])
+          : null
+        if (myChoice !== rq.answer) {
+          missed.push({
+            q: qi,
+            prompt: rq.prompt ?? 'Which Surah matches this clue?',
+            arabic: rq.arabic ?? null,
+            translation: rq.translation ?? null,
+            correctAnswer: rq.options[rq.answer] ?? '',
+            context: rq.explanation || lookupSurahContext(rq.options[rq.answer] ?? '')?.summary || null,
+          })
+        }
+      }
+    })
+
+    roomStats = {
+      overallAccuracy: totalResp > 0 ? Math.round((totalCorr / totalResp) * 100) : 0,
+      totalResponses: totalResp,
+      toughestQuestionIndex: toughestIdx,
+      toughestQuestionPrompt:
+        toughestIdx !== null ? roomQuestions[toughestIdx]?.prompt ?? null : null,
+      toughestQuestionPct: toughestIdx !== null ? toughestPct : null,
+    }
+    if (playerId) missedQuestions = missed
+  }
+
   const reactions = (room.reactions ?? []).filter(item => now - item.at <= 6000).slice(-14)
 
-  const contextNote = showAnswer && q
-    ? q.explanation || lookupSurahContext(q.options[q.answer] ?? '')?.summary || null
-    : null
+  const contextNote =
+    q && (showAnswer || isHostCaller)
+      ? q.explanation || lookupSurahContext(q.options[q.answer] ?? '')?.summary || null
+      : null
 
   return Response.json({
     title: room.title ?? 'Surah Emoji Classics',
     q: room.q,
-    phase: effectivePhase,
+    phase: timing.effectivePhase,
     total: roomQuestions.length,
-    left:
-      q && effectivePhase === 'question'
-        ? Math.max(0, Math.ceil((room.at + settings.seconds * 1000 - now) / 1000))
-        : 0,
+    left: timing.effectivePhase === 'question' ? timing.timeLeft : 0,
+    countdownLeft: timing.effectivePhase === 'countdown' ? timing.countdownLeft : 0,
+    roundSeconds: timing.totalSeconds,
+    extraSeconds: Math.max(0, room.extraSeconds ?? 0),
     answered,
     settings,
     reactions,
@@ -322,13 +712,21 @@ export async function GET(req: Request) {
           options: q.options,
           answer: showAnswer ? q.answer : null,
           counts: showAnswer ? counts : null,
-          context: contextNote,
+          context: showAnswer ? contextNote : null,
+          ...(isHostCaller
+            ? {
+                hostAnswer: q.options[q.answer] ?? '',
+                hostContext: contextNote,
+              }
+            : {}),
         }
       : null,
     myRound,
     fastestId,
     board,
     teamBoard,
+    roomStats,
+    missedQuestions,
   })
 }
 
@@ -345,7 +743,7 @@ export async function POST(req: Request) {
     const customQuestions =
       b.questions !== undefined ? sanitizeQuestions(b.questions) : undefined
     if (b.questions !== undefined && !customQuestions) {
-      return bad('Invalid questions deck. Each slide needs 2–4 options and a valid answer.')
+      return bad('Invalid questions deck. Each slide needs valid options and an answer.')
     }
     const title = String(b.title ?? '').trim().slice(0, 80) || 'Surah Emoji Classics'
     const settings = sanitizeSettings(b.settings, DEFAULT_SETTINGS)
@@ -358,11 +756,13 @@ export async function POST(req: Request) {
       phase: 'lobby',
       at: 0,
       revealAt: 0,
+      extraSeconds: 0,
       settings,
       reactions: [],
     }
     const ok = await r.set(`game:${code}`, room, { ex: TTL, nx: true })
     if (!ok) return bad('Try again', 409)
+    invalidateRoomCache(code)
 
     captureServerEvent('room_created', host, {
       code,
@@ -374,6 +774,7 @@ export async function POST(req: Request) {
       team_mode: settings.teamMode,
       team_count: settings.teamCount,
       allow_late_join: settings.allowLateJoin,
+      theme: settings.theme,
     })
 
     return Response.json({ code, host })
@@ -391,9 +792,9 @@ export async function POST(req: Request) {
 
   if (b.action === 'settings') {
     if (b.host !== room.host) return bad('Host only', 403)
-    if (room.phase !== 'lobby') return bad('Settings can only be changed in the lobby')
     const nextSettings = sanitizeSettings(b, settings)
     await r.set(k, { ...room, settings: nextSettings }, { ex: TTL })
+    invalidateRoomCache(code)
     return Response.json({ ok: true, settings: nextSettings })
   }
 
@@ -407,6 +808,7 @@ export async function POST(req: Request) {
     const kept = (room.reactions ?? []).filter(item => now - item.at <= 6000).slice(-19)
     const item: ReactionItem = { id: crypto.randomUUID(), emoji: normalizedEmoji, at: now }
     await r.set(k, { ...room, reactions: [...kept, item] }, { ex: TTL })
+    invalidateRoomCache(code)
     return Response.json({ ok: true, reaction: item })
   }
 
@@ -427,9 +829,8 @@ export async function POST(req: Request) {
     const avatar = sanitizeAvatar(b.avatar)
     let team = sanitizeTeam(b.team)
 
-    // Auto-balance team assignment across active teams when team mode is enabled
     if (settings.teamMode) {
-      const activeTeamIds = TEAMS.slice(0, settings.teamCount).map(t => t.id)
+      const activeTeamIds = getActiveTeams(settings.teamCount).map(t => t.id)
       if (!team || !activeTeamIds.includes(team)) {
         const existingTeams = (await r.hgetall<Record<string, string>>(`${k}:teams`)) ?? {}
         const counts = new Map<TeamId, number>(activeTeamIds.map(tid => [tid, 0]))
@@ -451,6 +852,7 @@ export async function POST(req: Request) {
       await r.hset(`${k}:teams`, { [id]: team })
       await r.expire(`${k}:teams`, TTL)
     }
+    invalidateRoomCache(code)
 
     captureServerEvent('player_joined', id, {
       code,
@@ -463,24 +865,155 @@ export async function POST(req: Request) {
     return Response.json({ id, avatar, team })
   }
 
+  if (b.action === 'kick') {
+    if (b.host !== room.host) return bad('Host only', 403)
+    const targetId = String(b.playerId ?? '').trim()
+    if (!targetId) return bad('Missing playerId')
+    await Promise.all([
+      r.hdel(`${k}:names`, targetId),
+      r.hdel(`${k}:avatars`, targetId),
+      r.hdel(`${k}:teams`, targetId),
+      r.hdel(`${k}:scores`, targetId),
+      r.hdel(`${k}:prevScores`, targetId),
+      r.hdel(`${k}:streaks`, targetId),
+      r.hdel(`${k}:bestStreaks`, targetId),
+      r.hdel(`${k}:correctCount`, targetId),
+      r.hdel(`${k}:totalTimeMs`, targetId),
+      r.hdel(`${k}:answeredCount`, targetId),
+    ])
+    invalidateRoomCache(code)
+    return Response.json({ ok: true })
+  }
+
+  if (b.action === 'extend_timer') {
+    if (b.host !== room.host) return bad('Host only', 403)
+    const now = Date.now()
+    const timing = computeTiming(room, settings, roomQuestions, now)
+    if (timing.effectivePhase !== 'question' && timing.effectivePhase !== 'countdown') {
+      return bad('Timer can only be extended during a question')
+    }
+    const nextExtra = Math.min(30, Math.max(0, room.extraSeconds ?? 0) + 10)
+    await r.set(k, { ...room, extraSeconds: nextExtra }, { ex: TTL })
+    invalidateRoomCache(code)
+    return Response.json({ ok: true, extraSeconds: nextExtra })
+  }
+
+  if (b.action === 'reset_question') {
+    if (b.host !== room.host) return bad('Host only', 403)
+    if (room.q < 0 || room.q >= roomQuestions.length) return bad('No active question to replay')
+    const now = Date.now()
+    const ptsMap = (await r.hgetall<Record<string, string>>(`${k}:pts${room.q}`)) ?? {}
+    for (const [pid, rawPts] of Object.entries(ptsMap)) {
+      const pts = Number(rawPts)
+      if (pts > 0) {
+        await r.hincrby(`${k}:scores`, pid, -pts)
+        await r.hincrby(`${k}:correctCount`, pid, -1)
+      }
+    }
+    await r.del(`${k}:a${room.q}`, `${k}:pts${room.q}`, `${k}:times${room.q}`, `${k}:typed${room.q}`)
+    await r.set(
+      k,
+      { ...room, phase: 'countdown', at: now, revealAt: 0, extraSeconds: 0 },
+      { ex: TTL }
+    )
+    invalidateRoomCache(code)
+    return Response.json({ ok: true })
+  }
+
+  if (b.action === 'play_again') {
+    if (b.host !== room.host) return bad('Host only', 403)
+    const priorUsedKeys = new Set<string>(room.usedKeys ?? [])
+    // Also mark any questions shown in the previous round as used
+    for (let i = 0; i < roomQuestions.length; i += 1) {
+      if ((room.answeredQs ?? []).includes(i)) {
+        const kStr = questionKeyOf(roomQuestions[i])
+        if (kStr) priorUsedKeys.add(kStr)
+      }
+    }
+    const extraExclude = Array.isArray(b.excludeKeys)
+      ? b.excludeKeys.map((x: unknown) => String(x ?? '').trim()).filter(Boolean)
+      : []
+    const combinedExclude = Array.from(new Set([...priorUsedKeys, ...extraExclude]))
+
+    const rawCustom =
+      b.questions !== undefined ? sanitizeQuestions(b.questions) : undefined
+    const filteredCustom = rawCustom
+      ? rawCustom.filter(q => {
+          const kStr = questionKeyOf(q)
+          return !kStr || !priorUsedKeys.has(kStr)
+        })
+      : undefined
+    const desiredCount = Math.min(15, Math.max(5, roomQuestions.length || 10))
+    const nextQuestions =
+      filteredCustom && filteredCustom.length > 0
+        ? filteredCustom
+        : generateQuestions({
+            count: desiredCount,
+            category: 'all',
+            mode: 'mixed',
+            excludeKeys: combinedExclude,
+          })
+    const keysToDelete = [
+      `${k}:scores`,
+      `${k}:prevScores`,
+      `${k}:streaks`,
+      `${k}:bestStreaks`,
+      `${k}:correctCount`,
+      `${k}:totalTimeMs`,
+      `${k}:answeredCount`,
+    ]
+    for (let i = 0; i < roomQuestions.length; i += 1) {
+      keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)
+    }
+    await r.del(...keysToDelete)
+    await r.set(
+      k,
+      {
+        ...room,
+        title: String(b.title ?? room.title ?? 'Mixed · All 114 Surahs').trim().slice(0, 80),
+        questions: nextQuestions,
+        q: -1,
+        phase: 'lobby',
+        at: 0,
+        revealAt: 0,
+        extraSeconds: 0,
+        usedKeys: combinedExclude.slice(-300),
+        answeredQs: [],
+        reactions: [],
+      },
+      { ex: TTL }
+    )
+    invalidateRoomCache(code)
+    return Response.json({ ok: true, usedKeysCount: combinedExclude.length })
+  }
+
   if (b.action === 'end_timer') {
     if (b.host !== room.host) return bad('Host only', 403)
-    if (room.phase === 'question') {
-      await r.set(k, { ...room, phase: 'reveal', revealAt: Date.now() }, { ex: TTL })
+    if (room.phase === 'question' || room.phase === 'countdown') {
+      const qKey = questionKeyOf(roomQuestions[room.q])
+      await r.set(
+        k,
+        {
+          ...room,
+          phase: 'reveal',
+          revealAt: Date.now(),
+          usedKeys: addUnique(room.usedKeys, qKey),
+          answeredQs: addUniqueNum(room.answeredQs, room.q),
+        },
+        { ex: TTL }
+      )
+      invalidateRoomCache(code)
     }
     return Response.json({ ok: true })
   }
 
   if (b.action === 'next') {
     if (b.host !== room.host) return bad('Host only', 403)
+    invalidateRoomCache(code)
     const now = Date.now()
-    const q = roomQuestions[room.q]
-    const effectivePhase: Phase =
-      room.phase === 'question' && q && now >= room.at + settings.seconds * 1000
-        ? 'reveal'
-        : room.phase
+    const timing = computeTiming(room, settings, roomQuestions, now)
 
-    if (effectivePhase === 'lobby') {
+    if (timing.effectivePhase === 'lobby') {
       const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
       const zeroMap: Record<string, number> = {}
       for (const id of Object.keys(players)) zeroMap[id] = 0
@@ -488,7 +1021,11 @@ export async function POST(req: Request) {
         await r.hset(`${k}:prevScores`, zeroMap)
         await r.expire(`${k}:prevScores`, TTL)
       }
-      await r.set(k, { ...room, q: 0, phase: 'question', at: now, revealAt: 0 }, { ex: TTL })
+      await r.set(
+        k,
+        { ...room, q: 0, phase: 'countdown', at: now, revealAt: 0, extraSeconds: 0 },
+        { ex: TTL }
+      )
       captureServerEvent('game_started', room.host, {
         code,
         players: Object.keys(players).length,
@@ -498,13 +1035,41 @@ export async function POST(req: Request) {
       return Response.json({ ok: true })
     }
 
-    if (effectivePhase === 'question') {
-      await r.set(k, { ...room, phase: 'reveal', revealAt: now }, { ex: TTL })
+    if (timing.effectivePhase === 'countdown') {
+      await r.set(
+        k,
+        { ...room, phase: 'question', at: now, revealAt: 0, extraSeconds: 0 },
+        { ex: TTL }
+      )
       return Response.json({ ok: true })
     }
 
-    if (effectivePhase === 'reveal') {
-      if (room.q + 1 >= roomQuestions.length) {
+    if (timing.effectivePhase === 'question') {
+      const qKey = questionKeyOf(roomQuestions[room.q])
+      await r.set(
+        k,
+        {
+          ...room,
+          phase: 'reveal',
+          revealAt: now,
+          usedKeys: addUnique(room.usedKeys, qKey),
+          answeredQs: addUniqueNum(room.answeredQs, room.q),
+        },
+        { ex: TTL }
+      )
+      return Response.json({ ok: true })
+    }
+
+    if (timing.effectivePhase === 'reveal') {
+      const answeredSet = new Set(room.answeredQs ?? [])
+      const nextUnanswered = (() => {
+        for (let idx = room.q + 1; idx < roomQuestions.length; idx += 1) {
+          if (!answeredSet.has(idx)) return idx
+        }
+        return -1
+      })()
+
+      if (nextUnanswered === -1) {
         await r.set(
           k,
           { ...room, q: roomQuestions.length, phase: 'finished', revealAt: now },
@@ -532,7 +1097,14 @@ export async function POST(req: Request) {
         }
         await r.set(
           k,
-          { ...room, q: room.q + 1, phase: 'question', at: now, revealAt: 0 },
+          {
+            ...room,
+            q: nextUnanswered,
+            phase: 'countdown',
+            at: now,
+            revealAt: 0,
+            extraSeconds: 0,
+          },
           { ex: TTL }
         )
         return Response.json({ ok: true })
@@ -545,7 +1117,23 @@ export async function POST(req: Request) {
       return Response.json({ ok: true })
     }
 
-    if (effectivePhase === 'leaderboard') {
+    if (timing.effectivePhase === 'leaderboard') {
+      const answeredSet = new Set(room.answeredQs ?? [])
+      let nextUnanswered = -1
+      for (let idx = room.q + 1; idx < roomQuestions.length; idx += 1) {
+        if (!answeredSet.has(idx)) {
+          nextUnanswered = idx
+          break
+        }
+      }
+      if (nextUnanswered === -1) {
+        await r.set(
+          k,
+          { ...room, q: roomQuestions.length, phase: 'finished', revealAt: now },
+          { ex: TTL }
+        )
+        return Response.json({ ok: true })
+      }
       const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
       const scores = (await r.hgetall<Record<string, number>>(`${k}:scores`)) ?? {}
       const snapshot: Record<string, number> = {}
@@ -558,7 +1146,14 @@ export async function POST(req: Request) {
       }
       await r.set(
         k,
-        { ...room, q: room.q + 1, phase: 'question', at: now, revealAt: 0 },
+        {
+          ...room,
+          q: nextUnanswered,
+          phase: 'countdown',
+          at: now,
+          revealAt: 0,
+          extraSeconds: 0,
+        },
         { ex: TTL }
       )
       return Response.json({ ok: true })
@@ -567,35 +1162,132 @@ export async function POST(req: Request) {
     return Response.json({ ok: true })
   }
 
+  if (b.action === 'prev') {
+    if (b.host !== room.host) return bad('Host only', 403)
+    invalidateRoomCache(code)
+    const now = Date.now()
+    const timing = computeTiming(room, settings, roomQuestions, now)
+
+    if (timing.effectivePhase === 'lobby') {
+      return Response.json({ ok: true })
+    }
+
+    if (timing.effectivePhase === 'finished') {
+      await r.set(
+        k,
+        {
+          ...room,
+          q: Math.max(0, roomQuestions.length - 1),
+          phase: 'reveal',
+          revealAt: now,
+        },
+        { ex: TTL }
+      )
+      return Response.json({ ok: true })
+    }
+
+    if (timing.effectivePhase === 'leaderboard') {
+      await r.set(
+        k,
+        { ...room, phase: 'reveal', revealAt: room.revealAt || now },
+        { ex: TTL }
+      )
+      return Response.json({ ok: true })
+    }
+
+    if (room.q > 0) {
+      await r.set(
+        k,
+        { ...room, q: room.q - 1, phase: 'reveal', revealAt: now },
+        { ex: TTL }
+      )
+      return Response.json({ ok: true })
+    }
+
+    await r.set(
+      k,
+      { ...room, q: -1, phase: 'lobby', at: 0, revealAt: 0, extraSeconds: 0 },
+      { ex: TTL }
+    )
+    return Response.json({ ok: true })
+  }
+
   if (b.action === 'answer') {
     const q = roomQuestions[room.q]
     const now = Date.now()
-    const took = (now - room.at) / 1000
-    if (!q || room.phase !== 'question' || took > settings.seconds) return bad('Time is up')
-    const choice = Number(b.choice)
-    if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) {
-      return bad('Invalid choice')
-    }
+    const timing = computeTiming(room, settings, roomQuestions, now)
+    if (!q || timing.effectivePhase !== 'question') return bad('Time is up')
+    const took = Math.max(0, (now - timing.questionStartAt) / 1000)
+    if (took > timing.totalSeconds) return bad('Time is up')
+
     const playerId = String(b.id ?? '')
     if (!(await r.hexists(`${k}:names`, playerId))) return bad('Join first', 403)
+
+    let choice: number
+    let correct: boolean
+    let typedText: string | null = null
+
+    if (q.type === 'type-answer') {
+      typedText = String(b.textAnswer ?? '').trim().slice(0, 60)
+      if (!typedText) return bad('Type your answer first')
+      const normInput = normalizeTypedAnswer(typedText)
+      const candidates = q.acceptedAnswers && q.acceptedAnswers.length > 0
+        ? q.acceptedAnswers
+        : [q.options[q.answer] ?? '']
+      correct = Boolean(
+        normInput && candidates.some(c => normalizeTypedAnswer(c) === normInput)
+      )
+      choice = correct ? 0 : -1
+    } else {
+      choice = Number(b.choice)
+      if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) {
+        return bad('Invalid choice')
+      }
+      correct = choice === q.answer
+    }
+
     if (!(await r.hsetnx(`${k}:a${room.q}`, playerId, choice))) return bad('Already answered')
     await r.expire(`${k}:a${room.q}`, TTL)
+    if (typedText !== null) {
+      await r.hset(`${k}:typed${room.q}`, { [playerId]: typedText })
+      await r.expire(`${k}:typed${room.q}`, TTL)
+    }
 
-    const correct = choice === q.answer
     const points = correct
       ? settings.speedScoring
-        ? Math.round(1000 * (1 - took / settings.seconds / 2))
+        ? Math.max(500, Math.round(1000 * (1 - took / timing.totalSeconds / 2)))
         : 1000
       : 0
 
+    const ms = Math.max(1, Math.round(now - timing.questionStartAt))
     await r.hset(`${k}:pts${room.q}`, { [playerId]: points })
     await r.expire(`${k}:pts${room.q}`, TTL)
+    await r.hincrby(`${k}:answeredCount`, playerId, 1)
+    await r.hincrby(`${k}:totalTimeMs`, playerId, ms)
+    await r.expire(`${k}:answeredCount`, TTL)
+    await r.expire(`${k}:totalTimeMs`, TTL)
 
-    if (points > 0) {
+    if (correct) {
       await r.hincrby(`${k}:scores`, playerId, points)
-      await r.expire(`${k}:scores`, TTL)
-      await r.hset(`${k}:times${room.q}`, { [playerId]: Math.max(1, Math.round(now - room.at)) })
-      await r.expire(`${k}:times${room.q}`, TTL)
+      await r.hincrby(`${k}:correctCount`, playerId, 1)
+      const nextStreak = await r.hincrby(`${k}:streaks`, playerId, 1)
+      const prevBest = Number(
+        ((await r.hgetall<Record<string, number>>(`${k}:bestStreaks`)) ?? {})[playerId] ?? 0
+      )
+      if (nextStreak > prevBest) {
+        await r.hset(`${k}:bestStreaks`, { [playerId]: nextStreak })
+      }
+      await r.hset(`${k}:times${room.q}`, { [playerId]: ms })
+      await Promise.all([
+        r.expire(`${k}:scores`, TTL),
+        r.expire(`${k}:correctCount`, TTL),
+        r.expire(`${k}:streaks`, TTL),
+        r.expire(`${k}:bestStreaks`, TTL),
+        r.expire(`${k}:times${room.q}`, TTL),
+      ])
+    } else {
+      await r.hset(`${k}:streaks`, { [playerId]: 0 })
+      await r.expire(`${k}:streaks`, TTL)
     }
 
     captureServerEvent('question_answered', playerId, {
@@ -604,15 +1296,39 @@ export async function POST(req: Request) {
       correct,
       points,
       took_seconds: Number(took.toFixed(2)),
+      quiz_type: q.type ?? 'classic',
     })
 
     const [answeredCount, totalPlayers] = await Promise.all([
       r.hlen(`${k}:a${room.q}`),
       r.hlen(`${k}:names`),
     ])
+    const qKey = questionKeyOf(q)
+    const nextUsed = addUnique(room.usedKeys, qKey)
+    const nextAnsweredQs = addUniqueNum(room.answeredQs, room.q)
     if (totalPlayers > 0 && answeredCount >= totalPlayers) {
-      await r.set(k, { ...room, phase: 'reveal', revealAt: now }, { ex: TTL })
+      await r.set(
+        k,
+        {
+          ...room,
+          phase: 'reveal',
+          revealAt: now,
+          usedKeys: nextUsed,
+          answeredQs: nextAnsweredQs,
+        },
+        { ex: TTL }
+      )
+    } else if (
+      nextUsed.length !== (room.usedKeys?.length ?? 0) ||
+      nextAnsweredQs.length !== (room.answeredQs?.length ?? 0)
+    ) {
+      await r.set(
+        k,
+        { ...room, usedKeys: nextUsed, answeredQs: nextAnsweredQs },
+        { ex: TTL }
+      )
     }
+    invalidateRoomCache(code)
 
     return Response.json({ ok: true, points, correct })
   }

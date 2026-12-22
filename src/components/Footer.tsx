@@ -68,6 +68,11 @@ export function Footer() {
                   </Link>
                 </li>
                 <li>
+                  <Link href="/#pricing" className="transition-colors hover:text-[#196CFF]">
+                    Pricing
+                  </Link>
+                </li>
+                <li>
                   <Link href="/#faq" className="transition-colors hover:text-[#196CFF]">
                     FAQ
                   </Link>

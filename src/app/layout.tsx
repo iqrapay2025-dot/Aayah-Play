@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/next'
 import type { Metadata } from 'next'
 import { Plus_Jakarta_Sans, Scheherazade_New } from 'next/font/google'
 import { PostHogProvider } from '@/components/PostHogProvider'
@@ -83,15 +84,25 @@ const webAppJsonLd = {
   },
 }
 
+const themeInitScript = `
+(function(){try{var k='aayahplay_color_mode';var v=localStorage.getItem(k);var d=v==='dark'||(!v&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');}}catch(e){}})();
+`.trim()
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${scheherazadeNew.variable}`}>
-      <body className="min-h-screen bg-white font-sans text-[#0B132B] antialiased selection:bg-[#155EEF] selection:text-white">
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${plusJakarta.variable} ${scheherazadeNew.variable}`}
+    >
+      <body className="min-h-screen font-sans text-[#0B132B] antialiased selection:bg-[#155EEF] selection:text-white">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
         />
         <PostHogProvider>{children}</PostHogProvider>
+        <Analytics />
       </body>
     </html>
   )

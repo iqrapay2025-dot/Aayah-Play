@@ -1,4 +1,16 @@
-export type TeamId = 'cobalt' | 'coral' | 'emerald' | 'marigold'
+export type TeamId =
+  | 'cobalt'
+  | 'coral'
+  | 'emerald'
+  | 'marigold'
+  | 'indigo'
+  | 'teal'
+  | 'crimson'
+  | 'amber'
+  | 'slate'
+  | 'plum'
+  | 'ocean'
+  | 'olive'
 
 export type TeamMeta = {
   id: TeamId
@@ -14,7 +26,24 @@ export const TEAMS: TeamMeta[] = [
   { id: 'coral', label: 'Coral', bg: '#FF5A5F', soft: '#FFE4DE', text: '#D92D20', border: '#FCA5A5' },
   { id: 'emerald', label: 'Emerald', bg: '#0F9D7A', soft: '#D1FAE5', text: '#047857', border: '#6EE7B7' },
   { id: 'marigold', label: 'Marigold', bg: '#F5A623', soft: '#FEF3C7', text: '#92400E', border: '#FCD34D' },
+  { id: 'indigo', label: 'Indigo', bg: '#4F46E5', soft: '#EEF2FF', text: '#4338CA', border: '#A5B4FC' },
+  { id: 'teal', label: 'Teal', bg: '#0D9488', soft: '#CCFBF1', text: '#0F766E', border: '#5EEAD4' },
+  { id: 'crimson', label: 'Crimson', bg: '#DC2626', soft: '#FEE2E2', text: '#B91C1C', border: '#FCA5A5' },
+  { id: 'amber', label: 'Amber', bg: '#D97706', soft: '#FEF3C7', text: '#92400E', border: '#FCD34D' },
+  { id: 'slate', label: 'Slate', bg: '#475467', soft: '#F2F4F7', text: '#344054', border: '#D0D5DD' },
+  { id: 'plum', label: 'Plum', bg: '#9333EA', soft: '#F3E8FF', text: '#7E22CE', border: '#D8B4FE' },
+  { id: 'ocean', label: 'Ocean', bg: '#0284C7', soft: '#E0F2FE', text: '#0369A1', border: '#7DD3FC' },
+  { id: 'olive', label: 'Olive', bg: '#65A30D', soft: '#ECFCCB', text: '#4D7C0F', border: '#BEF264' },
 ]
+
+export const MAX_TEAM_COUNT = TEAMS.length
+
+export function getActiveTeams(count: number): TeamMeta[] {
+  const safe = Number.isFinite(count)
+    ? Math.max(2, Math.min(TEAMS.length, Math.floor(count)))
+    : 2
+  return TEAMS.slice(0, safe)
+}
 
 export type RoomSession = {
   host?: string

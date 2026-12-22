@@ -7,6 +7,7 @@ import { FlatClueIcon } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
 import { MentimeterHeroShowcase } from '@/components/MentimeterHeroShowcase'
 import { Navbar } from '@/components/Navbar'
+import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import { formatRoomCode, writeSession } from '@/lib/game/session'
 
 const TEMPLATES = [
@@ -107,6 +108,7 @@ export function HomeClient() {
     setErr('')
     try {
       let generatedQuestions: unknown[] | undefined
+      let generatedKeys: string[] = []
       if (preset?.mode) {
         const gRes = await fetch('/api/questions/generate', {
           method: 'POST',
@@ -115,12 +117,16 @@ export function HomeClient() {
             count: preset.count ?? 10,
             category: 'all',
             mode: preset.mode,
+            excludeKeys: readRecentQuestionKeys(),
           }),
         })
         if (gRes.ok) {
           const gData = await gRes.json().catch(() => ({}))
           if (Array.isArray(gData.questions)) {
             generatedQuestions = gData.questions
+          }
+          if (Array.isArray(gData.questionKeys)) {
+            generatedKeys = gData.questionKeys
           }
         }
       }
@@ -148,6 +154,9 @@ export function HomeClient() {
         setErr(data.error ?? 'Could not create a room.')
         return
       }
+      if (generatedKeys.length > 0) {
+        recordRecentQuestionKeys(generatedKeys)
+      }
       writeSession(data.code, { host: data.host })
       router.push(`/play/${data.code}`)
     } catch {
@@ -164,7 +173,7 @@ export function HomeClient() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#101828]">
+    <div className="calligraphy-bg flex min-h-screen flex-col bg-[#FAF9F6] text-[#101828]">
       <Navbar />
 
       {/* Mentimeter-Style Top Quick-Join Strip */}
@@ -212,17 +221,15 @@ export function HomeClient() {
               </p>
 
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                <button
-                  type="button"
-                  onClick={() => hostGame()}
-                  disabled={busy}
-                  className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60 sm:w-auto sm:text-[15px]"
+                <Link
+                  href="/create"
+                  className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] sm:w-auto sm:text-[15px]"
                 >
-                  <span>{busy ? 'Creating Room…' : 'Host a Game'}</span>
+                  <span>Host a Game</span>
                   <span aria-hidden="true" className="btn-arrow">
                     →
                   </span>
-                </button>
+                </Link>
                 <Link
                   href="/join"
                   className="btn-slide flex w-full items-center justify-center rounded-xl border border-[#D0D5DD] bg-white px-6 py-3.5 text-sm font-bold text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] sm:w-auto sm:text-[15px]"
@@ -493,6 +500,109 @@ export function HomeClient() {
           </div>
         </section>
 
+        {/* 5.5 Free & Pro Plans */}
+        <section id="pricing" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-extrabold tracking-[0.16em] text-[#196CFF] uppercase">
+              Plans &amp; Pricing
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
+              All features are free right now
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-[#475467] sm:text-base">
+              Host unlimited live Surah quizzes for classrooms, study circles, and families at zero cost. Pro tools for large organizations are coming soon.
+            </p>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
+            {/* Free Plan */}
+            <div className="flex flex-col justify-between rounded-2xl border-2 border-[#196CFF] bg-white p-6 shadow-[0_20px_50px_-34px_rgba(25,108,255,0.28)] sm:p-8">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xl font-extrabold text-[#101828]">Free</h3>
+                  <span className="rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857]">
+                    All Features Free Now
+                  </span>
+                </div>
+                <p className="mt-3 flex items-baseline gap-1.5">
+                  <span className="text-4xl font-extrabold tracking-tight text-[#101828]">$0</span>
+                  <span className="text-sm font-semibold text-[#667085]">/ forever</span>
+                </p>
+                <p className="mt-2 text-sm text-[#475467]">
+                  Everything you need to run engaging live Qur&apos;an trivia sessions today.
+                </p>
+
+                <ul className="mt-6 space-y-2.5 text-sm font-medium text-[#344054]">
+                  {[
+                    'All 11 verified quiz modes (including Audio & Type Answer)',
+                    'Up to 50 live players per room with QR & shareable link',
+                    'Custom team counts (2–12 teams) & custom question counts (1–50)',
+                    'Single-page fullscreen presenter mode & 4 themes',
+                    'Mentimote phone remote, live reactions & animated podium',
+                    'Results summary, missed-verse recap & CSV export',
+                  ].map(item => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#D1FAE5] text-[11px] font-extrabold text-[#047857]">
+                        ✓
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <Link
+                href="/create"
+                className="btn-slide mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF]"
+              >
+                <span>Start Hosting Free</span>
+                <span aria-hidden="true" className="btn-arrow">→</span>
+              </Link>
+            </div>
+
+            {/* Pro Plan (Coming Soon) */}
+            <div className="flex flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-6 sm:p-8">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xl font-extrabold text-[#101828]">Pro</h3>
+                  <span className="rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#92400E]">
+                    Coming Soon
+                  </span>
+                </div>
+                <p className="mt-3 flex items-baseline gap-1.5">
+                  <span className="text-4xl font-extrabold tracking-tight text-[#101828]">Soon</span>
+                  <span className="text-sm font-semibold text-[#667085]">· schools &amp; masjids</span>
+                </p>
+                <p className="mt-2 text-sm text-[#475467]">
+                  All features are currently free — Pro will add extra scale and organization tools soon.
+                </p>
+
+                <ul className="mt-6 space-y-2.5 text-sm font-medium text-[#475467]">
+                  {[
+                    'Custom private quiz builder & CSV/JSON deck uploads',
+                    '200+ players per live room for conferences & events',
+                    'Custom masjid or school branding, colors & logo',
+                    'Persistent class folders & cross-session progress analytics',
+                    'Dedicated tournament brackets & multi-round leagues',
+                    'Priority support for educators and event hosts',
+                  ].map(item => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-[11px] font-extrabold text-[#92400E]">
+                        +
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-8 flex w-full items-center justify-center rounded-xl border border-[#D0D5DD] bg-white px-6 py-3.5 text-sm font-bold text-[#667085]">
+                Coming Soon — Everything Is Free Today
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* 6. Vibrant Bottom CTA Banner */}
         <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8">
           <div className="overflow-hidden rounded-2xl bg-[#101828]">
@@ -512,14 +622,12 @@ export function HomeClient() {
                 </p>
               </div>
               <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => hostGame()}
-                  disabled={busy}
-                  className="btn-slide rounded-xl bg-[#196CFF] px-7 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60"
+                <Link
+                  href="/create"
+                  className="btn-slide rounded-xl bg-[#196CFF] px-7 py-3.5 text-center text-sm font-bold text-white hover:bg-[#155EEF]"
                 >
-                  {busy ? 'Creating…' : 'Host a Game'}
-                </button>
+                  Host a Game
+                </Link>
                 <Link
                   href="/join"
                   className="btn-slide rounded-xl border border-white/30 bg-white/10 px-7 py-3.5 text-center text-sm font-bold text-white hover:bg-white/20"

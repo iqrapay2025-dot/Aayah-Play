@@ -165,9 +165,34 @@ export function normalizeReactionId(value: string): FlatReactionId | null {
   return REACTION_ALIAS[value.trim()] ?? null
 }
 
+const DIRECT_CLUE_KEYS = new Set<string>([
+  ...FLAT_CLUE_PALETTE.map(p => p.key),
+  'arrow',
+  'search',
+  'lamp',
+  'heart',
+  'hands',
+  'coin',
+  'flag',
+  'door',
+  'globe',
+  'lock',
+  'drop',
+  'rock',
+  'tree',
+  'horse',
+  'dog',
+  'kaaba',
+  'home',
+  'city',
+  'wind',
+  'grape',
+  'flower',
+])
+
 function resolveClueKey(clue: string): string | null {
   const trimmed = clue.trim()
-  if (FLAT_CLUE_PALETTE.some(p => p.key === trimmed)) return trimmed
+  if (DIRECT_CLUE_KEYS.has(trimmed)) return trimmed
   if (EMOJI_TO_KEY[trimmed]) return EMOJI_TO_KEY[trimmed]
   const stripped = trimmed.replace(/\uFE0F/g, '')
   if (EMOJI_TO_KEY[stripped]) return EMOJI_TO_KEY[stripped]

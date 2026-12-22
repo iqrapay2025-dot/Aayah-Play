@@ -73,7 +73,7 @@ export function HowToPlayClient() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#101828]">
+    <div className="calligraphy-bg flex min-h-screen flex-col bg-[#FAF9F6] text-[#101828]">
       <Navbar />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-6 sm:pt-8 lg:px-8">
@@ -223,14 +223,12 @@ export function HowToPlayClient() {
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={handleHost}
-                disabled={creating}
-                className="btn-slide rounded-xl bg-white px-6 py-3 text-sm font-bold text-[#101828] hover:bg-[#EEF4FF] disabled:opacity-60"
+              <Link
+                href="/create"
+                className="btn-slide rounded-xl bg-white px-6 py-3 text-sm font-bold text-[#101828] hover:bg-[#EEF4FF]"
               >
-                {creating ? 'Creating…' : 'Host a Game'}
-              </button>
+                Host a Game
+              </Link>
               <Link
                 href="/join"
                 className="btn-slide rounded-xl border border-white/40 bg-transparent px-6 py-3 text-sm font-bold text-white hover:bg-white/15"
