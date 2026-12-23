@@ -45,9 +45,9 @@ const TEMPLATES = [
     settings: { seconds: 15 as const, speedScoring: true, showLeaderboard: true },
   },
   {
-    title: 'All 11 Quiz Modes Mixed',
+    title: 'All 14 Quiz Modes Mixed',
     meta: '10 questions · 20s · Full mix',
-    desc: 'Experience every format in one live session: Odd One Out, Fill-in-Blank, Stories, Next Ayah & more.',
+    desc: 'Experience every format in one live session: Quran Surahs, Recitation, Type Answer, Sahih Hadith, Sahabah & General Quiz.',
     accent: 'bg-[#F5A623]',
     badge: 'bg-[#FEF3C7] text-[#92400E]',
     tag: 'Full Variety',
@@ -63,16 +63,20 @@ const FAQS = [
     a: 'No. Players open the join link, scan the host QR code, or enter the 6-digit room code in any mobile or desktop browser.',
   },
   {
-    q: 'Can the host customize the timer and scoring mode?',
-    a: 'Yes. Directly inside the waiting room, hosts can choose 10s, 15s, 20s, or 30s per question, switch between speed scoring (500–1,000 pts) and fixed points (1,000 pts), and toggle intermediate leaderboard slides.',
+    q: 'Can the host customize the timer, topic, and scoring mode?',
+    a: 'Yes. Directly inside the waiting room (including after Play Again), hosts can change the Quiz Mode, Topic/Scope, Question Count (1–50), Match Format (Open, 1v1, 2v2, 3v3, 4v4), timer (10s, 15s, 20s, or 30s), and speed vs. fixed scoring.',
+  },
+  {
+    q: 'Can the host also play, and how does Room Chat work?',
+    a: 'Yes. Click Join as Player in the waiting room to compete in 1v1, 2v2, or Open sessions — the server automatically hides the answer key while you play. Room Chat stays open only in the waiting room and after the game so nobody can spoil live answers.',
   },
   {
     q: 'How do live reactions work during a game?',
     a: 'Players and hosts can send flat icon reactions (Like, Love, Applause, Streak, Wow) inside the waiting room and answer reveal stages. Reactions float across every connected screen in real time.',
   },
   {
-    q: 'What happens if everyone answers before the timer ends?',
-    a: 'The round automatically closes and moves straight to the answer reveal screen with vote distribution bars—no awkward waiting around.',
+    q: 'What happens if everyone answers or some players are inactive?',
+    a: 'When everyone answers, the round moves immediately to Answer Reveal. Once 80% of players answer, a 10-second grace timer closes the round automatically — then auto-flow moves smoothly from Reveal to Leaderboard and into the next question (with host Pause/Resume).',
   },
   {
     q: 'Can I present on a projector or TV with keyboard shortcuts?',
@@ -510,7 +514,7 @@ export function HomeClient() {
               All features are free right now
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#475467] sm:text-base">
-              Host unlimited live Surah quizzes for classrooms, study circles, and families at zero cost. Pro tools for large organizations are coming soon.
+              Host unlimited live Quran, Hadith, Sahabah &amp; General quizzes for classrooms, study circles, and families at zero cost. Pro tools for large organizations are coming soon.
             </p>
           </div>
 
@@ -529,17 +533,17 @@ export function HomeClient() {
                   <span className="text-sm font-semibold text-[#667085]">/ forever</span>
                 </p>
                 <p className="mt-2 text-sm text-[#475467]">
-                  Everything you need to run engaging live Qur&apos;an trivia sessions today.
+                  Everything you need to run engaging live Quran, Hadith, Sahabah &amp; General Knowledge sessions today.
                 </p>
 
                 <ul className="mt-6 space-y-2.5 text-sm font-medium text-[#344054]">
                   {[
-                    'All 11 verified quiz modes (including Audio & Type Answer)',
-                    'Up to 50 live players per room with QR & shareable link',
-                    'Custom team counts (2–12 teams) & custom question counts (1–50)',
-                    'Single-page fullscreen presenter mode & 4 themes',
-                    'Mentimote phone remote, live reactions & animated podium',
-                    'Results summary, missed-verse recap & CSV export',
+                    'All 14 verified quiz modes (Quran, Sahih Hadith, Sahabah & General Quiz)',
+                    '1v1, 2v2, 3v3, 4v4 & Open rooms (up to 50 players) — Host can also play',
+                    'Custom teams (2–12), custom questions (1–50) & live lobby mode switching',
+                    'Fast preloaded audio, spelling-flexible Type Answer & 80% auto-flow timer',
+                    'Lobby & post-game Room Chat, Mentimote remote & fullscreen presenter mode',
+                    'Full leaderboard (all players), shareable PNG Result Cards & CSV export',
                   ].map(item => (
                     <li key={item} className="flex items-start gap-2.5">
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#D1FAE5] text-[11px] font-extrabold text-[#047857]">

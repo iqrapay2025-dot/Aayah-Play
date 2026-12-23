@@ -39,6 +39,158 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   return s
 }
 
+async function generateResultCardBlob({
+  title,
+  rank,
+  totalPlayers,
+  name,
+  score,
+  correctCount,
+  totalQuestions,
+  bestStreak,
+}: {
+  title: string
+  rank: number
+  totalPlayers: number
+  name: string
+  score: number
+  correctCount: number
+  totalQuestions: number
+  bestStreak: number
+}): Promise<Blob | null> {
+  if (typeof document === 'undefined') return null
+  const W = 1200
+  const H = 675
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+
+  const rr = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.lineTo(x + w - r, y)
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+    ctx.lineTo(x + w, y + h - r)
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+    ctx.lineTo(x + r, y + h)
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+    ctx.lineTo(x, y + r)
+    ctx.quadraticCurveTo(x, y, x + r, y)
+    ctx.closePath()
+  }
+
+  // Deep cobalt gradient backdrop
+  const grad = ctx.createLinearGradient(0, 0, W, H)
+  grad.addColorStop(0, '#0B2A6F')
+  grad.addColorStop(0.55, '#196CFF')
+  grad.addColorStop(1, '#0F9D7A')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, W, H)
+
+  // Soft decorative flat circles
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'
+  ctx.beginPath()
+  ctx.arc(1060, 110, 180, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(140, 610, 160, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Multi-color top strip
+  const bars = ['#196CFF', '#FF5A5F', '#0F9D7A', '#F5A623']
+  bars.forEach((col, i) => {
+    ctx.fillStyle = col
+    ctx.fillRect((W / 4) * i, 0, W / 4, 14)
+  })
+
+  // Main alabaster card
+  ctx.fillStyle = '#FAF9F6'
+  rr(56, 56, W - 112, H - 112, 36)
+  ctx.fill()
+
+  // Wordmark
+  ctx.font = '800 42px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillStyle = '#101828'
+  ctx.fillText('aayah', 106, 134)
+  const wA = ctx.measureText('aayah').width
+  ctx.fillStyle = '#196CFF'
+  ctx.fillText('play', 106 + wA, 134)
+
+  // Quiz title chip
+  ctx.font = '700 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  const cleanTitle = title.length > 38 ? `${title.slice(0, 35)}…` : title
+  const tw = ctx.measureText(cleanTitle).width + 44
+  ctx.fillStyle = '#EEF4FF'
+  rr(W - 106 - tw, 98, tw, 46, 23)
+  ctx.fill()
+  ctx.fillStyle = '#196CFF'
+  ctx.fillText(cleanTitle, W - 106 - tw + 22, 128)
+
+  // Rank badge
+  const rankColor = rank === 1 ? '#F5A623' : rank === 2 ? '#196CFF' : rank === 3 ? '#FF5A5F' : '#0F9D7A'
+  ctx.fillStyle = rankColor
+  rr(106, 184, 168, 168, 34)
+  ctx.fill()
+  ctx.fillStyle = rank === 1 ? '#101828' : '#FFFFFF'
+  ctx.font = '800 72px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  const rText = `#${rank}`
+  const rW = ctx.measureText(rText).width
+  ctx.fillText(rText, 106 + (168 - rW) / 2, 286)
+  ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  const ofTxt = `OF ${totalPlayers}`
+  const ofW = ctx.measureText(ofTxt).width
+  ctx.fillText(ofTxt, 106 + (168 - ofW) / 2, 326)
+
+  // Player name & score
+  ctx.fillStyle = '#667085'
+  ctx.font = '700 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillText(rank === 1 ? 'CHAMPION RESULT CARD' : 'SESSION RESULT CARD', 308, 222)
+  ctx.fillStyle = '#101828'
+  ctx.font = '800 58px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  const cleanName = name.length > 20 ? `${name.slice(0, 18)}…` : name
+  ctx.fillText(cleanName, 308, 288)
+  ctx.fillStyle = '#196CFF'
+  ctx.font = '800 40px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillText(`${score.toLocaleString()} pts`, 308, 342)
+
+  // 3 stat boxes
+  const accuracy = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0
+  const stats = [
+    { label: 'SCORE', val: score.toLocaleString(), bg: '#EEF4FF', fg: '#196CFF' },
+    { label: 'ACCURACY', val: `${correctCount}/${totalQuestions} (${accuracy}%)`, bg: '#D1FAE5', fg: '#047857' },
+    { label: 'BEST STREAK', val: `${bestStreak}x`, bg: '#FEF3C7', fg: '#92400E' },
+  ]
+  const boxW = (W - 212 - 32) / 3
+  stats.forEach((st, i) => {
+    const bx = 106 + i * (boxW + 16)
+    ctx.fillStyle = st.bg
+    rr(bx, 396, boxW, 112, 22)
+    ctx.fill()
+    ctx.fillStyle = st.fg
+    ctx.font = '700 16px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+    ctx.fillText(st.label, bx + 24, 432)
+    ctx.fillStyle = '#101828'
+    ctx.font = '800 32px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+    ctx.fillText(st.val, bx + 24, 478)
+  })
+
+  // Footer strip inside card
+  ctx.fillStyle = '#475467'
+  ctx.font = '600 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  ctx.fillText('Live Quran, Hadith, Sahabah & General Quizzes · No App Required', 106, 572)
+  ctx.fillStyle = '#101828'
+  ctx.font = '700 19px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  const cr = 'Built by Ibn Salman'
+  const crW = ctx.measureText(cr).width
+  ctx.fillText(cr, W - 106 - crW, 572)
+
+  return new Promise(resolve => {
+    canvas.toBlob(blob => resolve(blob), 'image/png')
+  })
+}
+
 export function MentimeterWinners({
   code,
   title,
@@ -76,6 +228,8 @@ export function MentimeterWinners({
   const [modalOpen, setModalOpen] = useState(false)
   const [modalTab, setModalTab] = useState<'rankings' | 'summary' | 'recap'>('rankings')
   const [scoreShared, setScoreShared] = useState(false)
+  const [cardBusy, setCardBusy] = useState(false)
+  const [cardStatus, setCardStatus] = useState('')
 
   useEffect(() => {
     setBeat(0)
@@ -102,6 +256,58 @@ export function MentimeterWinners({
   const second = board[1]
   const third = board[2]
 
+  const shareResultCard = async (downloadOnly = false) => {
+    const target = myEntry ?? winner
+    const targetRank = myEntry ? myRank : 1
+    if (!target || cardBusy) return
+    setCardBusy(true)
+    setCardStatus('')
+    try {
+      const blob = await generateResultCardBlob({
+        title,
+        rank: targetRank,
+        totalPlayers: Math.max(1, board.length),
+        name: target.name,
+        score: target.score,
+        correctCount: target.correctCount ?? 0,
+        totalQuestions,
+        bestStreak: target.bestStreak ?? target.streak ?? 0,
+      })
+      if (!blob) return
+      const filename = `aayahplay-${code}-rank-${targetRank}.png`
+      const file = new File([blob], filename, { type: 'image/png' })
+      if (
+        !downloadOnly &&
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          title: `My aayahplay Result Card`,
+          text: `I finished #${targetRank} with ${target.score.toLocaleString()} pts on aayahplay!`,
+          files: [file],
+        })
+        setCardStatus('Shared!')
+      } else {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = filename
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        URL.revokeObjectURL(url)
+        setCardStatus('Card Saved!')
+      }
+      setTimeout(() => setCardStatus(''), 2500)
+    } catch {
+      setCardStatus('Try Download')
+      setTimeout(() => setCardStatus(''), 2200)
+    } finally {
+      setCardBusy(false)
+    }
+  }
+
   const shareMyScore = async () => {
     if (!myEntry) return
     const accuracyPart =
@@ -109,7 +315,7 @@ export function MentimeterWinners({
         ? ` (${myEntry.correctCount}/${totalQuestions} correct)`
         : ''
     const url = typeof window !== 'undefined' ? window.location.origin : ''
-    const text = `I finished #${myRank} on aayahplay with ${myEntry.score.toLocaleString()} pts${accuracyPart}! Play live Surah trivia: ${url}`
+    const text = `I finished #${myRank} on aayahplay with ${myEntry.score.toLocaleString()} pts${accuracyPart}! Play live Quran & Knowledge quizzes: ${url}`
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({ title: 'My aayahplay Score', text, url })
@@ -338,13 +544,33 @@ export function MentimeterWinners({
             >
               {isHost ? 'Results & CSV Export' : 'My Recap & Missed Verses'}
             </button>
+            {(myEntry || winner) && (
+              <>
+                <button
+                  type="button"
+                  disabled={cardBusy}
+                  onClick={() => void shareResultCard(false)}
+                  className="btn-slide rounded-xl bg-[#F5A623] px-5 py-2.5 text-xs font-extrabold text-[#101828] hover:bg-[#E09612] disabled:opacity-60 sm:text-sm"
+                >
+                  {cardStatus || (cardBusy ? 'Creating…' : 'Share Result Card')}
+                </button>
+                <button
+                  type="button"
+                  disabled={cardBusy}
+                  onClick={() => void shareResultCard(true)}
+                  className="btn-slide rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-60 sm:text-sm"
+                >
+                  Download Card
+                </button>
+              </>
+            )}
             {!isHost && myEntry && (
               <button
                 type="button"
                 onClick={shareMyScore}
                 className="btn-slide rounded-xl bg-[#0F9D7A] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D8A6B] sm:text-sm"
               >
-                {scoreShared ? 'Score Copied!' : 'Share My Score'}
+                {scoreShared ? 'Score Copied!' : 'Copy Score'}
               </button>
             )}
             {isHost && (

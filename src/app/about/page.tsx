@@ -6,7 +6,7 @@ import { Navbar } from '@/components/Navbar'
 export const metadata: Metadata = {
   title: 'About',
   description:
-    'Learn about aayahplay — an interactive multiplayer Surah trivia platform designed for classrooms, study circles, and Muslim families.',
+    'Learn about aayahplay — an interactive multiplayer Quran, Hadith, Sahabah, and General Quiz platform built for classrooms, study circles, and Muslim families.',
   alternates: {
     canonical: '/about',
   },
@@ -33,7 +33,7 @@ export default function AboutPage() {
               Making Quran learning lively and shared.
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#D0D5DD] sm:text-base">
-              aayahplay brings interactive live trivia to study circles, classrooms, and family gatherings—so learning Surah names, meanings, and context feels engaging, welcoming, and effortless.
+              aayahplay brings interactive live quizzes to study circles, classrooms, and family gatherings—covering all 114 Surahs, Sahih Hadith with Bukhari &amp; Muslim evidence, Companions (RA), and General Knowledge.
             </p>
           </div>
         </div>
@@ -42,13 +42,13 @@ export default function AboutPage() {
           <div className="rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-6">
             <h2 className="text-lg font-extrabold text-[#101828]">Built for every room</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#475467]">
-              One presenter screen guides the pace while everyone answers on their phone using a 6-digit code or QR. No downloads, no forced sign-ups, and optional Team Mode for larger groups.
+              One presenter screen guides the pace while everyone answers on their phone using a 6-digit code or QR. Play Open rooms (up to 50), 1v1/2v2/3v3/4v4 duels, let the host join as a player with zero spoilers, and chat in the lobby and post-game screen.
             </p>
           </div>
           <div className="rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-6">
             <h2 className="text-lg font-extrabold text-[#101828]">Learn after every round</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#475467]">
-              Every reveal displays vote distributions alongside concise Surah context—number, revelation type, verse count, and English meaning—so every question reinforces understanding.
+              Every reveal displays vote distributions alongside Surah context or Sahih Hadith citations—plus shareable PNG Result Cards and missed-verse recaps at the end of every session.
             </p>
           </div>
         </div>
@@ -57,7 +57,7 @@ export default function AboutPage() {
           <div className="rounded-2xl border border-[#E4E7EC] bg-white p-6 sm:p-8">
             <h2 className="text-xl font-extrabold text-[#101828]">Content review note</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#475467]">
-              Questions draw from our verified 114-Surah index, curated multi-icon and story bank, and live Uthmani Arabic / Sahih International verses via alquran.cloud (cached for speed). Explore every format inside the{' '}
+              Questions draw from our verified 114-Surah index, live Uthmani Arabic / Sahih International verses via alquran.cloud (cached for speed), authentic Sahih al-Bukhari &amp; Sahih Muslim Hadith citations, Companions (RA) Seerah bank, and General Quiz topics (Math, English &amp; 2026 Current Affairs). Explore every format inside the{' '}
               <Link href="/create" className="font-bold text-[#196CFF] hover:underline">
                 Quiz Configurator
               </Link>
@@ -70,10 +70,14 @@ export default function AboutPage() {
               Teachers, masjid organizers, and families: reach out to report a question issue, suggest a new quiz mode, or inquire about the upcoming Pro plan.
             </p>
             <a
-              href="mailto:support@aayahplay.com"
-              className="btn-slide mt-4 inline-flex items-center rounded-xl bg-[#196CFF] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#155EEF]"
+              href={`https://wa.me/2348155956187?text=${encodeURIComponent(
+                'Assalaamualaykum Warahamatullah!\nMy name is _______________, i would like to give a feedback regarding aayahplay.'
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-slide mt-4 inline-flex items-center rounded-xl bg-[#0F9D7A] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0D8A6B]"
             >
-              support@aayahplay.com
+              WhatsApp: +2348155956187
             </a>
           </div>
         </div>

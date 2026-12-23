@@ -4,7 +4,7 @@ import { HowToPlayClient } from '@/components/HowToPlayClient'
 export const metadata: Metadata = {
   title: 'How to Play',
   description:
-    'Learn how Aayah Play runs live Surah trivia sessions: waiting room avatars, 20-second speed scoring, vote distribution reveals, and animated leaderboards.',
+    'Learn how Aayah Play runs live Quran, Hadith, Sahabah, and General quizzes: waiting room chat, Host Also Plays, 80% auto-flow timers, full leaderboards, and shareable result cards.',
   alternates: {
     canonical: '/how-to-play',
   },

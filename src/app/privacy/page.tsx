@@ -62,12 +62,16 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-lg font-extrabold text-[#101828]">5. Questions &amp; Contact</h2>
             <p className="mt-2">
-              Email us at{' '}
+              Message us on{' '}
               <a
-                href="mailto:support@aayahplay.com"
-                className="font-bold text-[#196CFF] hover:underline"
+                href={`https://wa.me/2348155956187?text=${encodeURIComponent(
+                  'Assalaamualaykum Warahamatullah!\nMy name is _______________, i would like to give a feedback regarding aayahplay.'
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-[#0F9D7A] hover:underline"
               >
-                support@aayahplay.com
+                WhatsApp (+2348155956187)
               </a>
               , return to the{' '}
               <Link href="/" className="font-bold text-[#196CFF] hover:underline">

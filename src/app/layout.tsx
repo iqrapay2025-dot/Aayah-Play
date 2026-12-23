@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata } from 'next'
 import { Plus_Jakarta_Sans, Scheherazade_New } from 'next/font/google'
 import { PostHogProvider } from '@/components/PostHogProvider'
+import { ScrollToTop } from '@/components/ScrollToTop'
 import './globals.css'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
     template: '%s | Aayah Play',
   },
   description:
-    'Turn Quran learning into live interactive quizzes for classrooms, study circles, and family nights. Play 11 quiz modes across all 114 Surahs with a 6-digit code, audio recitations, team play, and live leaderboards.',
+    'Turn Quran learning into live interactive quizzes for classrooms, study circles, and family nights. Play 14 quiz modes — Quran, Sahih Hadith, Sahabah, and General Quiz — in 1v1, 2v2, or Open rooms up to 50 players.',
   keywords: [
     'Aayah Play',
     'Surah trivia',
@@ -48,13 +49,13 @@ export const metadata: Metadata = {
     siteName: 'Aayah Play',
     title: 'Aayah Play — Live Interactive Quran Quizzes',
     description:
-      'Turn Quran learning into live interactive quizzes with 11 modes across all 114 Surahs, waiting rooms, audio recitations, team play, and live leaderboards.',
+      'Turn Quran learning into live interactive quizzes with 14 modes (Quran, Sahih Hadith, Sahabah & General Quiz), 1v1/2v2/Open rooms, Host Also Plays, room chat, and full animated leaderboards.',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Aayah Play — Live Interactive Quran Quizzes',
     description:
-      'Turn Quran learning into live interactive quizzes with up to 50 players and 11 modes across all 114 Surahs. No app download or sign-up required.',
+      'Play 14 live quiz modes across Quran, Sahih Hadith, Sahabah & General Quiz. Up to 50 players, 1v1/2v2 duels, no app download required.',
   },
   robots: {
     index: true,
@@ -76,7 +77,7 @@ const webAppJsonLd = {
   applicationCategory: 'EducationalApplication',
   operatingSystem: 'Web',
   description:
-    'Turn Quran learning into live interactive quizzes with 11 modes across all 114 Surahs, waiting rooms, audio recitations, team play, and live leaderboards.',
+    'Turn Quran learning into live interactive quizzes with 14 modes (Quran, Sahih Hadith, Sahabah & General Quiz), 1v1/2v2/Open rooms, lobby chat, and full animated leaderboards.',
   offers: {
     '@type': 'Offer',
     price: '0',
@@ -107,7 +108,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             __html: JSON.stringify(webAppJsonLd).replace(/</g, '\\u003c'),
           }}
         />
-        <PostHogProvider>{children}</PostHogProvider>
+        <PostHogProvider>
+          <ScrollToTop />
+          {children}
+        </PostHogProvider>
         <Analytics />
       </body>
     </html>

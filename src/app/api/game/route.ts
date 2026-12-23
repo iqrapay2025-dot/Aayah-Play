@@ -31,11 +31,21 @@ export type RoomSettings = {
   showLeaderboard: boolean
   teamMode: boolean
   teamCount: number
+  maxPlayers: number
   allowLateJoin: boolean
   theme: PresenterThemeId
   hideResults: boolean
   autoAdvance: boolean
   leaderboardSeconds: 10 | 15
+}
+
+export type ChatMessage = {
+  id: string
+  senderId: string
+  name: string
+  isHost: boolean
+  text: string
+  at: number
 }
 
 export type ReactionItem = {
@@ -59,6 +69,8 @@ type Room = {
   answeredQs?: number[]
   settings?: Partial<RoomSettings>
   reactions?: ReactionItem[]
+  chat?: ChatMessage[]
+  closed?: boolean
 }
 
 const TTL = 7200
@@ -111,6 +123,7 @@ const DEFAULT_SETTINGS: RoomSettings = {
   showLeaderboard: true,
   teamMode: false,
   teamCount: 2,
+  maxPlayers: 50,
   allowLateJoin: true,
   theme: 'alabaster',
   hideResults: false,
@@ -136,6 +149,12 @@ const clampTeamCount = (raw: unknown, fallback = 2): number => {
   const n = Math.floor(Number(raw))
   if (!Number.isFinite(n) || n < 2) return fallback
   return Math.min(TEAMS.length, n)
+}
+
+const clampMaxPlayers = (raw: unknown, fallback = 50): number => {
+  const n = Math.floor(Number(raw))
+  if (!Number.isFinite(n) || n < 2) return fallback
+  return Math.min(50, n)
 }
 
 const questionKeyOf = (q: QuizQuestion | undefined): string | null => {
@@ -179,6 +198,8 @@ const HOST_ACTIONS = new Set([
   'end_timer',
   'next',
   'prev',
+  'close_room',
+  'update_questions',
 ])
 function isValidHostToken(provided: unknown, expected: string): boolean {
   if (typeof provided !== 'string' || !provided || !expected) return false
@@ -208,6 +229,7 @@ const getRoomSettings = (room: Room): RoomSettings => ({
   showLeaderboard: room.settings?.showLeaderboard !== false,
   teamMode: room.settings?.teamMode === true,
   teamCount: clampTeamCount(room.settings?.teamCount, 2),
+  maxPlayers: clampMaxPlayers(room.settings?.maxPlayers, 50),
   allowLateJoin: room.settings?.allowLateJoin !== false,
   theme: isValidTheme(room.settings?.theme) ? room.settings.theme : 'alabaster',
   hideResults: room.settings?.hideResults === true,
@@ -386,6 +408,10 @@ function sanitizeSettings(input: unknown, fallback: RoomSettings = DEFAULT_SETTI
       obj.teamCount !== undefined
         ? clampTeamCount(obj.teamCount, fallback.teamCount)
         : fallback.teamCount,
+    maxPlayers:
+      obj.maxPlayers !== undefined
+        ? clampMaxPlayers(obj.maxPlayers, fallback.maxPlayers)
+        : fallback.maxPlayers,
     allowLateJoin:
       typeof obj.allowLateJoin === 'boolean' ? obj.allowLateJoin : fallback.allowLateJoin,
     theme: isValidTheme(obj.theme) ? obj.theme : fallback.theme,
@@ -427,6 +453,7 @@ export async function GET(req: Request) {
       if (!rl.allowed) return bad('Too many lookups. Please wait briefly.', 429)
       return bad('Game not found', 404)
     }
+    if (room.closed) return bad('This session has been ended by the host', 410)
     const settings = getRoomSettings(room)
     const roomQuestions = getRoomQuestions(room)
     const timing = computeTiming(room, settings, roomQuestions, now)
@@ -458,6 +485,12 @@ export async function GET(req: Request) {
       const rl = await checkRateLimit(req, 'game_get_miss', 40, 60)
       if (!rl.allowed) return bad('Too many lookups. Please wait briefly.', 429)
       return bad('Game not found', 404)
+    }
+    if (room.closed) {
+      return Response.json({
+        closed: true,
+        title: room.title ?? 'Quiz Session',
+      })
     }
 
     const settings = getRoomSettings(room)
@@ -569,6 +602,8 @@ export async function GET(req: Request) {
   const q = roomQuestions[room.q]
   const timing = computeTiming(room, settings, roomQuestions, now)
   const isHostCaller = isValidHostToken(hostToken, room.host)
+  const isHostPlaying =
+    isHostCaller && Boolean(playerId && Object.prototype.hasOwnProperty.call(players, playerId))
 
   const answered = q ? Object.keys(answersMap).length : 0
   const showAnswer = Boolean(
@@ -739,9 +774,10 @@ export async function GET(req: Request) {
   }
 
   const reactions = (room.reactions ?? []).filter(item => now - item.at <= 6000).slice(-14)
+  const chat = (room.chat ?? []).slice(-40)
 
   const contextNote =
-    q && (showAnswer || isHostCaller)
+    q && (showAnswer || (isHostCaller && !isHostPlaying))
       ? q.explanation || lookupSurahContext(q.options[q.answer] ?? '')?.summary || null
       : null
 
@@ -777,6 +813,7 @@ export async function GET(req: Request) {
     answered,
     settings,
     reactions,
+    chat,
     nextAudioUrl: roomQuestions[room.q + 1]?.audioUrl ?? null,
     question: q
       ? {
@@ -792,7 +829,7 @@ export async function GET(req: Request) {
           answer: showAnswer ? q.answer : null,
           counts: showAnswer ? counts : null,
           context: showAnswer ? contextNote : null,
-          ...(isHostCaller
+          ...(isHostCaller && !isHostPlaying
             ? {
                 hostAnswer: q.options[q.answer] ?? '',
                 hostContext: contextNote,
@@ -906,12 +943,15 @@ export async function POST(req: Request) {
 
     const name = stripControlChars(String(b.name ?? '')).trim().slice(0, 20)
     if (!name) return bad('Enter a name')
+    if (room.closed) return bad('This session has been ended by the host', 410)
     if (room.phase === 'finished') return bad('This game has already finished')
     if (room.phase !== 'lobby' && !settings.allowLateJoin) {
       return bad('Late joining is turned off for this game')
     }
     const playerCount = await r.hlen(`${k}:names`)
-    if (playerCount >= 50) return bad('Room is full')
+    if (playerCount >= settings.maxPlayers) {
+      return bad(`Room is full (${settings.maxPlayers} players max)`)
+    }
 
     const id = crypto.randomUUID()
     const avatar = sanitizeAvatar(b.avatar)
@@ -951,6 +991,122 @@ export async function POST(req: Request) {
     })
 
     return Response.json({ id, avatar, team })
+  }
+
+  if (b.action === 'leave') {
+    const rl = await checkRateLimit(req, 'game_join', 60, 600)
+    if (!rl.allowed) return bad('Too many requests. Please wait briefly.', 429)
+    const targetId = String(b.id ?? '').trim()
+    if (!targetId) return bad('Missing player id')
+    await Promise.all([
+      r.hdel(`${k}:names`, targetId),
+      r.hdel(`${k}:avatars`, targetId),
+      r.hdel(`${k}:teams`, targetId),
+      r.hdel(`${k}:scores`, targetId),
+      r.hdel(`${k}:prevScores`, targetId),
+      r.hdel(`${k}:streaks`, targetId),
+      r.hdel(`${k}:bestStreaks`, targetId),
+      r.hdel(`${k}:correctCount`, targetId),
+      r.hdel(`${k}:totalTimeMs`, targetId),
+      r.hdel(`${k}:answeredCount`, targetId),
+    ])
+    invalidateRoomCache(code)
+    return Response.json({ ok: true })
+  }
+
+  if (b.action === 'close_room') {
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
+    const keysToDelete = [
+      `${k}:names`,
+      `${k}:avatars`,
+      `${k}:teams`,
+      `${k}:scores`,
+      `${k}:prevScores`,
+      `${k}:streaks`,
+      `${k}:bestStreaks`,
+      `${k}:correctCount`,
+      `${k}:totalTimeMs`,
+      `${k}:answeredCount`,
+    ]
+    for (let i = 0; i < roomQuestions.length; i += 1) {
+      keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)
+    }
+    await r.del(...keysToDelete)
+    await r.set(k, { ...room, closed: true, reactions: [] }, { ex: 60 })
+    invalidateRoomCache(code)
+    return Response.json({ ok: true })
+  }
+
+  if (b.action === 'update_questions') {
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
+    if (room.phase !== 'lobby') {
+      return bad('Questions can only be edited in the waiting room.')
+    }
+    const nextQuestions = sanitizeQuestions(b.questions)
+    if (!nextQuestions) return bad('Invalid questions deck.')
+    const nextTitle =
+      b.title !== undefined
+        ? stripControlChars(String(b.title)).trim().slice(0, 80) || room.title
+        : room.title
+    await r.set(
+      k,
+      { ...room, questions: nextQuestions, title: nextTitle },
+      { ex: TTL }
+    )
+    invalidateRoomCache(code)
+    return Response.json({ ok: true, total: nextQuestions.length })
+  }
+
+  if (b.action === 'chat') {
+    const rl = await checkRateLimit(req, 'game_chat', 30, 60)
+    if (!rl.allowed) return bad('Slow down with chat messages for a moment.', 429)
+    if (room.closed) return bad('This session has been ended.', 410)
+    const timing = computeTiming(room, settings, roomQuestions, Date.now())
+    if (timing.effectivePhase !== 'lobby' && timing.effectivePhase !== 'finished') {
+      return bad('Chat is only open in the lobby and after the game.')
+    }
+    const text = stripControlChars(String(b.text ?? '')).trim().slice(0, 160)
+    if (!text) return bad('Type a message first.')
+
+    let senderId = ''
+    let senderName = ''
+    let isHostSender = false
+    if (isValidHostToken(b.host, room.host)) {
+      const pid = String(b.id ?? '').trim()
+      if (pid) {
+        const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
+        senderId = pid
+        senderName = Object.prototype.hasOwnProperty.call(players, pid)
+          ? stripControlChars(String(players[pid] ?? 'Host')).trim().slice(0, 20) || 'Host'
+          : 'Host'
+      } else {
+        senderId = 'host'
+        senderName = 'Host'
+      }
+      isHostSender = true
+    } else {
+      const pid = String(b.id ?? '').trim()
+      if (!pid) return bad('Join the room first to chat.', 403)
+      const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
+      if (!Object.prototype.hasOwnProperty.call(players, pid)) {
+        return bad('Join the room first to chat.', 403)
+      }
+      senderId = pid
+      senderName = stripControlChars(String(players[pid] ?? 'Player')).trim().slice(0, 20) || 'Player'
+    }
+
+    const msg: ChatMessage = {
+      id: crypto.randomUUID(),
+      senderId,
+      name: senderName,
+      isHost: isHostSender,
+      text,
+      at: Date.now(),
+    }
+    const kept = (room.chat ?? []).slice(-39)
+    await r.set(k, { ...room, chat: [...kept, msg] }, { ex: TTL })
+    invalidateRoomCache(code)
+    return Response.json({ ok: true, message: msg })
   }
 
   if (b.action === 'kick') {

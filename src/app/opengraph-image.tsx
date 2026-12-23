@@ -70,7 +70,7 @@ export default function OpenGraphImage() {
                 lineHeight: 1.4,
               }}
             >
-              11 quiz modes across all 114 Surahs—audio recitations, verse clues, team play, and live leaderboards.
+              14 quiz modes — Quran, Sahih Hadith with evidence, Sahabah, and General Quiz (Math, English & 2026).
             </div>
           </div>
 
@@ -84,7 +84,7 @@ export default function OpenGraphImage() {
               color: '#101828',
             }}
           >
-            <span style={{ color: '#196CFF' }}>11 Quiz Modes</span>
+            <span style={{ color: '#196CFF' }}>14 Quiz Modes</span>
             <span style={{ color: '#CBD5E1' }}>·</span>
             <span style={{ color: '#0F9D7A' }}>Up to 50 Players</span>
             <span style={{ color: '#CBD5E1' }}>·</span>

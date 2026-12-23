@@ -9,11 +9,11 @@ import { Navbar } from '@/components/Navbar'
 const STAGES = [
   {
     number: '01',
-    title: 'Waiting Room & Settings',
+    title: 'Waiting Room, Chat & Settings',
     tag: 'Lobby',
     accent: 'bg-[#196CFF]',
     badge: 'bg-[#EEF4FF] text-[#196CFF]',
-    desc: 'Hosts generate a 6-digit code and QR, pick timer length (10s, 15s, 20s, or 30s), choose speed vs. fixed scoring, and welcome players with avatars and live reactions.',
+    desc: 'Hosts share a 6-digit code and QR, pick 1v1/2v2/Open format, switch quiz mode, topic, or question count live in the lobby, chat with players, or click Join as Player (with answer keys automatically hidden).',
   },
   {
     number: '02',
@@ -21,23 +21,23 @@ const STAGES = [
     tag: 'Play',
     accent: 'bg-[#FF5A5F]',
     badge: 'bg-[#FFE4DE] text-[#D92D20]',
-    desc: 'Every screen displays the Surah clue and four color-coded options. Rounds auto-close immediately once all joined players have answered.',
+    desc: 'Choose from 14 formats — Quran Surahs, preloaded recitation audio, spelling-flexible Type Answer, Sahih Hadith, Sahabah & General Quiz. Rounds close immediately at 100% or start a 10s grace timer at 80% answered.',
   },
   {
     number: '03',
-    title: 'Vote Distribution Reveal',
+    title: 'Vote Reveal & Evidence',
     tag: 'Reveal',
     accent: 'bg-[#0F9D7A]',
     badge: 'bg-[#D1FAE5] text-[#047857]',
-    desc: 'Vertical bars reveal exact counts and percentages for every choice. Players see immediate feedback, round points earned, and live reactions.',
+    desc: 'Animated bars reveal exact counts for every choice alongside Surah context or Sahih al-Bukhari / Sahih Muslim citations. Auto-flow advances cleanly after a short countdown (with host Pause/Resume).',
   },
   {
     number: '04',
-    title: 'Animated Leaderboard Slide',
+    title: 'Full Leaderboard & Result Cards',
     tag: 'Standings',
     accent: 'bg-[#F5A623]',
     badge: 'bg-[#FEF3C7] text-[#92400E]',
-    desc: 'A dedicated scoreboard screen animates every player’s bar upward from the previous total before advancing to the next question or final podium.',
+    desc: 'Every single player appears on the rising animated leaderboard before advancing automatically to the next question. At the end, share a generated PNG Result Card, chat post-game, export CSV, or Play Again in the same room.',
   },
 ]
 

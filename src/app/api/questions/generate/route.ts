@@ -26,6 +26,8 @@ export const dynamic = 'force-dynamic'
 
 const VALID_CATEGORIES = new Set<GeneratorCategory>([
   'all',
+  'all-mixed',
+  'islamic-studies',
   'juz-amma',
   'animals',
   'nature',
@@ -198,6 +200,47 @@ async function handleGenerate(
     })
   }
 
+  if (mode === 'mixed' && category === 'islamic-studies') {
+    const half = Math.ceil(count / 2)
+    const other = Math.max(0, count - half)
+    const hList = generateHadithQuestions({ count: half, topic: 'hadith-all', excludeKeys })
+    const sList = generateSahabahQuestions({ count: other, topic: 'sahabah-all', excludeKeys })
+    const blended = []
+    for (let i = 0; i < Math.max(hList.length, sList.length) && blended.length < count; i += 1) {
+      if (hList[i] && blended.length < count) blended.push(hList[i])
+      if (sList[i] && blended.length < count) blended.push(sList[i])
+    }
+    const questionKeys = blended
+      .map(q => q.key)
+      .filter((k): k is string => typeof k === 'string' && k.length > 0)
+    return Response.json({
+      totalSurahs: SURAHS.length,
+      totalModes: ALL_QUIZ_TYPES.length,
+      totalCombinations: 12000,
+      category,
+      mode,
+      questionKeys,
+      questions: blended,
+    })
+  }
+
+  if (mode === 'mixed' && category === 'general-all') {
+    const liveExtras = await fetchLiveGeneralQuestions(Math.min(15, count))
+    const gList = generateGeneralQuestions({ count, topic: 'general-all', excludeKeys, liveExtras })
+    const questionKeys = gList
+      .map(q => q.key)
+      .filter((k): k is string => typeof k === 'string' && k.length > 0)
+    return Response.json({
+      totalSurahs: SURAHS.length,
+      totalModes: ALL_QUIZ_TYPES.length,
+      totalCombinations: 12000,
+      category,
+      mode,
+      questionKeys,
+      questions: gList,
+    })
+  }
+
   const sourceList = await loadExternalSurahsIfRequested(source)
   const needsLiveAyahs =
     mode === 'mixed' ||
@@ -221,7 +264,7 @@ async function handleGenerate(
         count
       )
     : []
-  const questions = generateQuestions({
+  let questions = generateQuestions({
     count,
     category,
     mode,
@@ -229,6 +272,51 @@ async function handleGenerate(
     excludeKeys,
     extraAyahs,
   })
+
+  // When Mixed + All Topics Mixed is chosen, blend Quran (~55%) with Hadith (~15%), Sahabah (~15%) & General Quiz (~15%)
+  if (mode === 'mixed' && category === 'all-mixed' && count >= 4) {
+    const hadithCount = Math.max(1, Math.round(count * 0.15))
+    const sahabahCount = Math.max(1, Math.round(count * 0.15))
+    const generalCount = Math.max(1, Math.round(count * 0.15))
+    const quranCount = Math.max(1, count - hadithCount - sahabahCount - generalCount)
+
+    const liveGeneral = await fetchLiveGeneralQuestions(Math.min(10, generalCount + 2)).catch(() => [])
+    const quranPart = questions.slice(0, quranCount)
+    const hadithPart = generateHadithQuestions({ count: hadithCount, topic: 'hadith-all', excludeKeys })
+    const sahabahPart = generateSahabahQuestions({ count: sahabahCount, topic: 'sahabah-all', excludeKeys })
+    const generalPart = generateGeneralQuestions({
+      count: generalCount,
+      topic: 'general-all',
+      excludeKeys,
+      liveExtras: liveGeneral,
+    })
+
+    const blended = []
+    const seenKeys = new Set<string>()
+    const buckets = [quranPart, hadithPart, sahabahPart, generalPart]
+    const maxLen = Math.max(...buckets.map(b => b.length))
+    for (let i = 0; i < maxLen && blended.length < count; i += 1) {
+      for (const b of buckets) {
+        const item = b[i]
+        if (!item) continue
+        const k = item.key ?? `${item.type}:${item.prompt}`
+        if (!seenKeys.has(k) && blended.length < count) {
+          seenKeys.add(k)
+          blended.push(item)
+        }
+      }
+    }
+    if (blended.length < count) {
+      for (const item of questions) {
+        const k = item.key ?? `${item.type}:${item.prompt}`
+        if (!seenKeys.has(k) && blended.length < count) {
+          seenKeys.add(k)
+          blended.push(item)
+        }
+      }
+    }
+    questions = blended
+  }
   const questionKeys = questions
     .map(q => q.key)
     .filter((k): k is string => typeof k === 'string' && k.length > 0)

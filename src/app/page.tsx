@@ -4,7 +4,7 @@ import { HomeClient } from '@/components/HomeClient'
 export const metadata: Metadata = {
   title: 'Aayah Play — Live Interactive Quran Quizzes',
   description:
-    'Turn Quran learning into live interactive quizzes with 11 modes across all 114 Surahs, waiting rooms, audio recitations, team play, and live leaderboards.',
+    'Turn Quran learning into live interactive quizzes with 14 modes (Quran, Sahih Hadith, Sahabah & General Quiz), 1v1/2v2/Open rooms, room chat, and shareable result cards.',
   alternates: {
     canonical: '/',
   },

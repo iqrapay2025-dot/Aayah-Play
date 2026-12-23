@@ -24,7 +24,7 @@ export function Footer() {
               <span className="text-[#196CFF]">play</span>
             </Link>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#475467]">
-              Interactive multiplayer Surah trivia built for classrooms, study circles, and family nights. Live waiting rooms, real-time reactions, and animated leaderboards.
+              Interactive multiplayer Quran, Hadith, Sahabah &amp; General Quiz platform for classrooms, study circles, and family nights. Live waiting rooms, room chat, and full animated leaderboards.
             </p>
           </div>
 

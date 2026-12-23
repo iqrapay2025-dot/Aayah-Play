@@ -27,6 +27,7 @@ import {
   RoomStats,
 } from '@/components/MentimeterWinners'
 import { Navbar } from '@/components/Navbar'
+import { ChatMessage, RoomChat } from '@/components/RoomChat'
 import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import {
   RoomSession,
@@ -38,7 +39,14 @@ import {
   readSession,
   writeSession,
 } from '@/lib/game/session'
-import { QUIZ_TYPE_LABELS, QuizType, SURAHS, normalizeTypedAnswer } from '@/lib/game/surahs'
+import {
+  GeneratorCategory,
+  GeneratorMode,
+  QUIZ_TYPE_LABELS,
+  QuizType,
+  SURAHS,
+  normalizeTypedAnswer,
+} from '@/lib/game/surahs'
 import {
   playFanfare,
   playLockIn,
@@ -57,6 +65,7 @@ type RoomSettings = {
   showLeaderboard: boolean
   teamMode: boolean
   teamCount?: number
+  maxPlayers?: number
   allowLateJoin: boolean
   theme?: PresenterThemeId
   hideResults?: boolean
@@ -84,6 +93,8 @@ type GameState = {
   answered: number
   settings: RoomSettings
   reactions: ReactionItem[]
+  chat?: ChatMessage[]
+  closed?: boolean
   nextAudioUrl?: string | null
   question: {
     type?: QuizType | null
@@ -117,6 +128,72 @@ const OPTION_STYLES = [
   { letter: 'D', badge: 'bg-[#F5A623] text-[#101828]', bar: 'bg-[#F5A623]' },
 ]
 
+const LOBBY_MODES: { value: GeneratorMode; label: string }[] = [
+  { value: 'mixed', label: 'Mixed (All 14 Formats)' },
+  { value: 'multi-icon', label: 'Multi-Icon Combo' },
+  { value: 'ayah-clue', label: 'Ayah & Meaning' },
+  { value: 'audio-guess', label: 'Audio Recitation' },
+  { value: 'fill-blank', label: 'Fill in the Blank' },
+  { value: 'next-ayah', label: 'Next Ayah' },
+  { value: 'makki-madani', label: 'Makki vs Madani' },
+  { value: 'prophet-story', label: 'Prophet Story' },
+  { value: 'order-number', label: 'Surah Order' },
+  { value: 'odd-one-out', label: 'Odd One Out' },
+  { value: 'verse-count', label: 'Count & Meaning' },
+  { value: 'type-answer', label: 'Type Answer' },
+  { value: 'hadith', label: 'Hadith & Evidence' },
+  { value: 'sahabah', label: 'Sahabah Studies' },
+  { value: 'general', label: 'General Quiz' },
+]
+
+function getLobbyCategories(mode: GeneratorMode): { value: GeneratorCategory; label: string }[] {
+  if (mode === 'mixed') {
+    return [
+      { value: 'all-mixed', label: 'All Topics Mixed' },
+      { value: 'all', label: 'Quran Only (114)' },
+      { value: 'juz-amma', label: 'Juz Amma (Juz 30)' },
+      { value: 'islamic-studies', label: 'Hadith & Sahabah' },
+      { value: 'general-all', label: 'Math, Eng & 2026' },
+      { value: 'animals', label: 'Animals' },
+      { value: 'nature', label: 'Nature' },
+      { value: 'prophets', label: 'Prophets' },
+      { value: 'makki', label: 'Makki' },
+      { value: 'madani', label: 'Madani' },
+    ]
+  }
+  if (mode === 'hadith') {
+    return [
+      { value: 'hadith-all', label: 'All Sahih Hadith' },
+      { value: 'hadith-character', label: 'Character & Manners' },
+      { value: 'hadith-worship', label: 'Faith & Worship' },
+    ]
+  }
+  if (mode === 'sahabah') {
+    return [
+      { value: 'sahabah-all', label: 'All Companions' },
+      { value: 'sahabah-caliphs', label: 'Rightly Guided Caliphs' },
+      { value: 'sahabah-heroes', label: 'Scholars & Pioneers' },
+    ]
+  }
+  if (mode === 'general') {
+    return [
+      { value: 'general-all', label: 'All General Topics' },
+      { value: 'general-math', label: 'Simple Math' },
+      { value: 'general-english', label: 'English' },
+      { value: 'general-affairs', label: 'Current Affairs (2026)' },
+    ]
+  }
+  return [
+    { value: 'all', label: 'All 114 Surahs' },
+    { value: 'juz-amma', label: 'Juz Amma (Juz 30)' },
+    { value: 'animals', label: 'Animals' },
+    { value: 'nature', label: 'Nature' },
+    { value: 'prophets', label: 'Prophets' },
+    { value: 'makki', label: 'Makki' },
+    { value: 'madani', label: 'Madani' },
+  ]
+}
+
 const DANCE_CLASSES = ['dance-hop', 'dance-sway', 'dance-orbit', 'dance-bounce']
 
 function getDanceSpot(idx: number, total: number): { left: string; top: string } {
@@ -145,6 +222,16 @@ function PlayRoomInner() {
   const [rendered, setRendered] = useState<GameState | null>(null)
   const [exiting, setExiting] = useState(false)
   const [notFound, setNotFound] = useState(false)
+  const [roomClosed, setRoomClosed] = useState(false)
+  const [lobbyCountDraft, setLobbyCountDraft] = useState('')
+  const [lobbyUpdatingQ, setLobbyUpdatingQ] = useState(false)
+  const [lobbyMode, setLobbyMode] = useState<GeneratorMode>('mixed')
+  const [lobbyCategory, setLobbyCategory] = useState<GeneratorCategory>('all-mixed')
+  const [showHostJoin, setShowHostJoin] = useState(false)
+  const [hostJoinName, setHostJoinName] = useState('')
+  const [hostJoinAvatar, setHostJoinAvatar] = useState<AvatarId>('crescent')
+  const [hostJoinTeam, setHostJoinTeam] = useState<TeamId | ''>('')
+  const [hostJoinBusy, setHostJoinBusy] = useState(false)
 
   const [joinName, setJoinName] = useState('')
   const [joinAvatar, setJoinAvatar] = useState<AvatarId>('crescent')
@@ -290,8 +377,24 @@ function PlayRoomInner() {
         setNotFound(true)
         return
       }
+      if (res.status === 410) {
+        clearSession(rawCode)
+        setRoomClosed(true)
+        setSession(null)
+        setS(null)
+        setRendered(null)
+        return
+      }
       if (res.ok) {
         const data = (await res.json()) as GameState
+        if (data.closed) {
+          clearSession(rawCode)
+          setRoomClosed(true)
+          setSession(null)
+          setS(null)
+          setRendered(null)
+          return
+        }
         if (session?.id && data.kicked) {
           clearSession(rawCode)
           setSession(null)
@@ -755,7 +858,132 @@ function PlayRoomInner() {
     }
   }
 
-  const handleLeave = () => {
+  const handleLobbyUpdateQuestions = useCallback(
+    async (
+      nextCount?: number,
+      nextMode?: GeneratorMode,
+      nextCategory?: GeneratorCategory
+    ) => {
+      if (!session?.host || lobbyUpdatingQ) return
+      const targetMode = nextMode ?? lobbyMode
+      const targetCategory = nextCategory ?? lobbyCategory
+      const rawCount = nextCount ?? rendered?.total ?? 10
+      const clamped = Math.max(1, Math.min(50, Math.floor(rawCount)))
+      setLobbyUpdatingQ(true)
+      setErr('')
+      try {
+        const gRes = await fetch('/api/questions/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            count: clamped,
+            category: targetCategory,
+            mode: targetMode,
+            excludeKeys: readRecentQuestionKeys(),
+          }),
+        })
+        const gData = await gRes.json().catch(() => ({}))
+        if (!gRes.ok || !Array.isArray(gData.questions) || gData.questions.length === 0) {
+          setErr(gData.error ?? 'Could not update questions.')
+          return
+        }
+        const modeLabel =
+          LOBBY_MODES.find(m => m.value === targetMode)?.label ?? 'Mixed'
+        const catLabel =
+          getLobbyCategories(targetMode).find(c => c.value === targetCategory)?.label ??
+          'All Topics'
+        const ok = await post({
+          action: 'update_questions',
+          code: rawCode,
+          host: session.host,
+          title: `${modeLabel} · ${catLabel}`,
+          questions: gData.questions,
+        })
+        if (ok) {
+          if (Array.isArray(gData.questionKeys)) recordRecentQuestionKeys(gData.questionKeys)
+          setLobbyCountDraft(String(gData.questions.length))
+          await fetchState()
+        }
+      } finally {
+        setLobbyUpdatingQ(false)
+      }
+    },
+    [session?.host, lobbyUpdatingQ, lobbyMode, lobbyCategory, rendered?.total, post, rawCode, fetchState]
+  )
+
+  const handleHostJoinAsPlayer = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!session?.host || hostJoinBusy) return
+    const cleanName = hostJoinName.trim()
+    if (!cleanName) {
+      setErr('Enter your display name to join as a player.')
+      return
+    }
+    setHostJoinBusy(true)
+    setErr('')
+    try {
+      const data = await post({
+        action: 'join',
+        code: rawCode,
+        name: cleanName,
+        avatar: hostJoinAvatar,
+        ...(hostJoinTeam ? { team: hostJoinTeam } : {}),
+      })
+      if (!data?.id) return
+      const nextSession: RoomSession = {
+        ...session,
+        id: data.id,
+        name: cleanName,
+        avatar: data.avatar,
+        team: data.team ?? undefined,
+      }
+      writeSession(rawCode, nextSession)
+      setSession(nextSession)
+      setShowHostJoin(false)
+      setHostJoinName('')
+      await fetchState()
+    } finally {
+      setHostJoinBusy(false)
+    }
+  }
+
+  const handleHostLeavePlayer = async () => {
+    if (!session?.host || !session.id) return
+    try {
+      await fetch('/api/game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'leave', code: rawCode, id: session.id }),
+      })
+    } catch {
+      // Ignore transient errors
+    }
+    const presenterOnly: RoomSession = { host: session.host }
+    writeSession(rawCode, presenterOnly)
+    setSession(presenterOnly)
+    await fetchState()
+  }
+
+  const handleLeave = async () => {
+    try {
+      if (session?.host && rawCode) {
+        await fetch('/api/game', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'close_room', code: rawCode, host: session.host }),
+          keepalive: true,
+        })
+      } else if (session?.id && rawCode) {
+        await fetch('/api/game', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'leave', code: rawCode, id: session.id }),
+          keepalive: true,
+        })
+      }
+    } catch {
+      // Proceed leaving even if network dropped
+    }
     clearSession(rawCode)
     router.push('/')
   }
@@ -1184,7 +1412,30 @@ function PlayRoomInner() {
           </div>
         )}
 
-        {notFound && (
+        {roomClosed && (
+          <section className="stage-enter mx-auto max-w-md rounded-2xl border border-[#E4E7EC] bg-white px-6 py-12 text-center text-[#101828]">
+            <h1 className="text-2xl font-extrabold">Session Ended</h1>
+            <p className="mt-2 text-sm text-[#475467]">
+              The host has closed this room. Start a new quiz or join another game code.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/create"
+                className="btn-slide rounded-xl bg-[#196CFF] px-5 py-2.5 text-sm font-bold text-white"
+              >
+                Host a New Quiz
+              </Link>
+              <Link
+                href="/"
+                className="btn-slide rounded-xl border border-[#D0D5DD] px-5 py-2.5 text-sm font-bold text-[#101828]"
+              >
+                Go Home
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {!roomClosed && notFound && (
           <section className="stage-enter mx-auto max-w-md rounded-2xl border border-[#E4E7EC] bg-white px-6 py-12 text-center text-[#101828]">
             <h1 className="text-2xl font-extrabold">Room not found</h1>
             <p className="mt-2 text-sm text-[#475467]">
@@ -1208,7 +1459,7 @@ function PlayRoomInner() {
         )}
 
         {/* Inline Join Form */}
-        {!notFound && hydrated && !session && (
+        {!roomClosed && !notFound && hydrated && !session && (
           <section className="stage-enter mx-auto max-w-lg rounded-2xl border border-[#E4E7EC] bg-white p-6 text-[#101828] sm:p-9">
             <div className="text-center">
               <span className="inline-flex rounded-full bg-[#EEF4FF] px-3.5 py-1 text-xs font-bold tracking-wider text-[#196CFF] uppercase tabular-nums">
@@ -1626,6 +1877,169 @@ function PlayRoomInner() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Step 2: Change Quiz Mode, Topic or Scope right in the Waiting Room */}
+                    <div className="mt-4 space-y-3 border-t border-[#E4E7EC] pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold tracking-wider text-[#0F9D7A] uppercase">
+                          Step 2 · Pick Quiz Mode & Topic / Scope
+                        </p>
+                        <button
+                          type="button"
+                          disabled={lobbyUpdatingQ}
+                          onClick={() =>
+                            void handleLobbyUpdateQuestions(
+                              lobbyCountDraft ? parseInt(lobbyCountDraft, 10) || view.total : view.total,
+                              lobbyMode,
+                              lobbyCategory
+                            )
+                          }
+                          className="rounded-lg bg-[#0F9D7A] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#0D8A6B] disabled:opacity-50"
+                        >
+                          {lobbyUpdatingQ ? 'Updating…' : 'Apply Quiz'}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                        <label htmlFor="lobby-mode-select" className="sr-only">
+                          Quiz Mode
+                        </label>
+                        <select
+                          id="lobby-mode-select"
+                          value={lobbyMode}
+                          onChange={e => {
+                            const nextM = e.target.value as GeneratorMode
+                            setLobbyMode(nextM)
+                            const cats = getLobbyCategories(nextM)
+                            const nextCat = cats.some(c => c.value === lobbyCategory)
+                              ? lobbyCategory
+                              : cats[0].value
+                            setLobbyCategory(nextCat)
+                            void handleLobbyUpdateQuestions(undefined, nextM, nextCat)
+                          }}
+                          className="rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:w-56"
+                        >
+                          {LOBBY_MODES.map(m => (
+                            <option key={m.value} value={m.value}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </select>
+
+                        <div className="flex flex-1 flex-wrap gap-1.5">
+                          {getLobbyCategories(lobbyMode).map(cat => {
+                            const active = lobbyCategory === cat.value
+                            return (
+                              <button
+                                key={cat.value}
+                                type="button"
+                                disabled={lobbyUpdatingQ}
+                                onClick={() => {
+                                  setLobbyCategory(cat.value)
+                                  void handleLobbyUpdateQuestions(undefined, lobbyMode, cat.value)
+                                }}
+                                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                                  active
+                                    ? 'border-[#0F9D7A] bg-[#D1FAE5] text-[#047857]'
+                                    : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#6EE7B7]'
+                                }`}
+                              >
+                                {cat.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Questions Count & Match Format in Ready Screen (also after Play Again!) */}
+                    <div className="mt-4 grid grid-cols-1 gap-3.5 border-t border-[#E4E7EC] pt-4 sm:grid-cols-2">
+                      <div>
+                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">
+                          Questions ({view.total} ready)
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-1">
+                          {([5, 10, 15, 20] as const).map(n => (
+                            <button
+                              key={n}
+                              type="button"
+                              disabled={lobbyUpdatingQ}
+                              onClick={() => void handleLobbyUpdateQuestions(n)}
+                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold tabular-nums ${
+                                view.total === n
+                                  ? 'border-[#101828] bg-[#101828] text-white'
+                                  : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Custom question count"
+                            value={lobbyCountDraft}
+                            onChange={e =>
+                              setLobbyCountDraft(e.target.value.replace(/\D/g, '').slice(0, 2))
+                            }
+                            placeholder="1–50"
+                            className="w-14 rounded-lg border border-[#D0D5DD] bg-white px-2 py-1.5 text-center text-xs font-bold text-[#101828] tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            disabled={lobbyUpdatingQ || !lobbyCountDraft}
+                            onClick={() => {
+                              const n = parseInt(lobbyCountDraft, 10)
+                              if (Number.isFinite(n) && n >= 1) {
+                                void handleLobbyUpdateQuestions(n)
+                              }
+                            }}
+                            className="rounded-lg bg-[#196CFF] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            {lobbyUpdatingQ ? '…' : 'Set'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">
+                          Match Format (Max {view.settings.maxPlayers ?? 50})
+                        </p>
+                        <div className="mt-2 grid grid-cols-5 gap-1">
+                          {([
+                            { label: 'Open', maxPlayers: 50, teamMode: false, teamCount: 2 },
+                            { label: '1v1', maxPlayers: 2, teamMode: false, teamCount: 2 },
+                            { label: '2v2', maxPlayers: 4, teamMode: true, teamCount: 2 },
+                            { label: '3v3', maxPlayers: 6, teamMode: true, teamCount: 2 },
+                            { label: '4v4', maxPlayers: 8, teamMode: true, teamCount: 2 },
+                          ] as const).map(fmt => {
+                            const active =
+                              (view.settings.maxPlayers ?? 50) === fmt.maxPlayers &&
+                              view.settings.teamMode === fmt.teamMode
+                            return (
+                              <button
+                                key={fmt.label}
+                                type="button"
+                                onClick={() =>
+                                  updateSettings({
+                                    maxPlayers: fmt.maxPlayers,
+                                    teamMode: fmt.teamMode,
+                                    teamCount: fmt.teamCount,
+                                  })
+                                }
+                                className={`rounded-lg border py-1.5 text-[11px] font-bold ${
+                                  active
+                                    ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
+                                    : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
+                                }`}
+                              >
+                                {fmt.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
                   </section>
                 )}
 
@@ -1638,10 +2052,80 @@ function PlayRoomInner() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-lg font-extrabold sm:text-xl">Players in the room</h2>
-                    <span className="rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857] tabular-nums">
-                      {playerCount} / 50 ready
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {session.host && !session.id && (
+                        <button
+                          type="button"
+                          onClick={() => setShowHostJoin(v => !v)}
+                          className="rounded-full border border-[#196CFF] bg-[#EEF4FF] px-3 py-1 text-xs font-extrabold text-[#196CFF] hover:bg-[#DBEAFE]"
+                        >
+                          {showHostJoin ? 'Cancel' : 'Join as Player'}
+                        </button>
+                      )}
+                      {session.host && session.id && (
+                        <>
+                          <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-xs font-bold text-[#196CFF]">
+                            Playing as {session.name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleHostLeavePlayer()}
+                            className="rounded-full border border-[#D0D5DD] bg-white px-2.5 py-1 text-[11px] font-bold text-[#475467] hover:border-[#FF5A5F] hover:text-[#D92D20]"
+                          >
+                            Presenter Only
+                          </button>
+                        </>
+                      )}
+                      <span className="rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857] tabular-nums">
+                        {playerCount} / {view.settings.maxPlayers ?? 50} ready
+                      </span>
+                    </div>
                   </div>
+
+                  {session.host && !session.id && showHostJoin && (
+                    <form
+                      onSubmit={handleHostJoinAsPlayer}
+                      className="mt-3 rounded-xl border border-[#BFDBFE] bg-[#EEF4FF]/70 p-3.5 text-[#101828]"
+                    >
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                        <input
+                          type="text"
+                          maxLength={20}
+                          value={hostJoinName}
+                          onChange={e => setHostJoinName(e.target.value)}
+                          placeholder="Your display name"
+                          className="min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:text-sm"
+                        />
+                        {view.settings.teamMode && (
+                          <select
+                            value={hostJoinTeam}
+                            onChange={e => setHostJoinTeam(e.target.value as TeamId | '')}
+                            className="rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828]"
+                          >
+                            <option value="">Auto Team</option>
+                            {getActiveTeams(view.settings.teamCount ?? 2).map(t => (
+                              <option key={t.id} value={t.id}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={hostJoinBusy || !hostJoinName.trim()}
+                          className="shrink-0 rounded-lg bg-[#196CFF] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#155EEF] disabled:opacity-50"
+                        >
+                          {hostJoinBusy ? 'Joining…' : 'Join Game'}
+                        </button>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <AvatarPicker value={hostJoinAvatar} onChange={setHostJoinAvatar} />
+                        <span className="text-[11px] font-semibold text-[#1E3A8A]">
+                          Answer key is hidden automatically while you play.
+                        </span>
+                      </div>
+                    </form>
+                  )}
 
                   {playerCount > 0 ? (
                     <div
@@ -1759,6 +2243,19 @@ function PlayRoomInner() {
                     )}
                   </div>
                 </section>
+
+                {/* Lobby Chat (open only in waiting room & after game) */}
+                {!isFullscreen && (
+                  <RoomChat
+                    code={rawCode}
+                    messages={view.chat ?? []}
+                    hostToken={session.host}
+                    playerId={session.id}
+                    senderName={session.name || (session.host ? 'Host' : undefined)}
+                    onMessageSent={fetchState}
+                    isDark={theme.isDark}
+                  />
+                )}
               </div>
             )}
 
@@ -1991,7 +2488,7 @@ function PlayRoomInner() {
                     </p>
                   )}
 
-                  {picked !== null && !session.host && (
+                  {picked !== null && Boolean(session.id) && (
                     <div className="mt-2">
                       <span className="inline-flex rounded-full bg-[#D1FAE5] px-4 py-1 text-xs font-bold text-[#047857]">
                         Answer locked in — waiting for reveal
@@ -2002,7 +2499,7 @@ function PlayRoomInner() {
 
                 {/* Type-Answer Input OR Multiple-Choice Options */}
                 {isTypeAnswer ? (
-                  session.host ? (
+                  session.host && !session.id ? (
                     <div
                       className="rounded-xl border px-5 py-4 text-center text-sm font-bold"
                       style={themeCardStyle}
@@ -2090,7 +2587,7 @@ function PlayRoomInner() {
                         <button
                           key={opt}
                           type="button"
-                          disabled={Boolean(session.host) || picked !== null}
+                          disabled={!session.id || picked !== null}
                           onClick={() => handleAnswer(i)}
                           className={`btn-slide flex w-full items-center justify-between gap-3 rounded-xl border-2 px-4 text-left disabled:cursor-default ${
                             isFullscreen ? 'py-3' : 'py-4 sm:px-5 sm:py-5'
@@ -2424,23 +2921,36 @@ function PlayRoomInner() {
 
             {/* PHASE 6: MENTIMETER 3-BEAT WINNER REVEAL */}
             {view.phase === 'finished' && (
-              <MentimeterWinners
-                code={rawCode}
-                title={view.title ?? 'Surah Quiz'}
-                totalQuestions={view.total}
-                board={view.board}
-                teamMode={view.settings.teamMode}
-                teamBoard={view.teamBoard}
-                roomStats={view.roomStats}
-                missedQuestions={view.missedQuestions ?? undefined}
-                myId={session.id}
-                isHost={Boolean(session.host)}
-                fullscreen={isFullscreen}
-                theme={theme}
-                busy={busy}
-                onPlayAgain={handlePlayAgain}
-                onHostNew={handleHostNew}
-              />
+              <div className="space-y-5">
+                <MentimeterWinners
+                  code={rawCode}
+                  title={view.title ?? 'Surah Quiz'}
+                  totalQuestions={view.total}
+                  board={view.board}
+                  teamMode={view.settings.teamMode}
+                  teamBoard={view.teamBoard}
+                  roomStats={view.roomStats}
+                  missedQuestions={view.missedQuestions ?? undefined}
+                  myId={session.id}
+                  isHost={Boolean(session.host)}
+                  fullscreen={isFullscreen}
+                  theme={theme}
+                  busy={busy}
+                  onPlayAgain={handlePlayAgain}
+                  onHostNew={handleHostNew}
+                />
+                {!isFullscreen && (
+                  <RoomChat
+                    code={rawCode}
+                    messages={view.chat ?? []}
+                    hostToken={session.host}
+                    playerId={session.id}
+                    senderName={session.name || (session.host ? 'Host' : undefined)}
+                    onMessageSent={fetchState}
+                    isDark={theme.isDark}
+                  />
+                )}
+              </div>
             )}
           </div>
         )}

@@ -17,6 +17,7 @@ type RoomSettings = {
   showLeaderboard: boolean
   teamMode: boolean
   teamCount: number
+  maxPlayers: number
   allowLateJoin: boolean
 }
 
@@ -217,44 +218,66 @@ const GENERAL_CATEGORIES: { value: GeneratorCategory; label: string; desc: strin
   { value: 'general-affairs', label: 'Current Affairs (2026)', desc: 'Yearly world events' },
 ]
 
+const MIXED_CATEGORIES: { value: GeneratorCategory; label: string; desc: string }[] = [
+  { value: 'all-mixed', label: 'All Topics Mixed', desc: 'Quran, Hadith, Sahabah & General' },
+  { value: 'all', label: 'Quran Only (All 114)', desc: 'Pure Quran modes' },
+  { value: 'juz-amma', label: 'Juz Amma (Juz 30)', desc: 'Short Surahs' },
+  { value: 'islamic-studies', label: 'Hadith & Sahabah', desc: 'Bukhari, Muslim & Companions' },
+  { value: 'general-all', label: 'Math, English & 2026', desc: 'General Knowledge mix' },
+  { value: 'animals', label: 'Animals & Creatures', desc: 'Themed Surahs' },
+  { value: 'nature', label: 'Nature & Cosmos', desc: 'Sun, moon & earth' },
+  { value: 'prophets', label: 'Prophets', desc: 'Stories & lives' },
+  { value: 'makki', label: 'Makki Surahs', desc: 'Revealed in Makkah' },
+  { value: 'madani', label: 'Madani Surahs', desc: 'Revealed in Madinah' },
+]
+
 export function CreateQuizClient() {
   const router = useRouter()
 
   const [mode, setMode] = useState<GeneratorMode>('mixed')
-  const [category, setCategory] = useState<GeneratorCategory>('all')
+  const [category, setCategory] = useState<GeneratorCategory>('all-mixed')
   const [count, setCount] = useState<number>(10)
+  const [countDraft, setCountDraft] = useState<string>('10')
+  const [teamDraft, setTeamDraft] = useState<string>('2')
   const [settings, setSettings] = useState<RoomSettings>({
     seconds: 20,
     speedScoring: true,
     showLeaderboard: true,
     teamMode: false,
     teamCount: 2,
+    maxPlayers: 50,
     allowLateJoin: true,
   })
   const [launching, setLaunching] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const categoryList =
-    mode === 'general'
-      ? GENERAL_CATEGORIES
-      : mode === 'hadith'
-        ? HADITH_CATEGORIES
-        : mode === 'sahabah'
-          ? SAHABAH_CATEGORIES
-          : CATEGORIES
+    mode === 'mixed'
+      ? MIXED_CATEGORIES
+      : mode === 'general'
+        ? GENERAL_CATEGORIES
+        : mode === 'hadith'
+          ? HADITH_CATEGORIES
+          : mode === 'sahabah'
+            ? SAHABAH_CATEGORIES
+            : CATEGORIES
   const activeMode = MODE_TILES.find(t => t.mode === mode) ?? MODE_TILES[0]
   const activeCategory = categoryList.find(c => c.value === category) ?? categoryList[0]
   const activeSample = MODE_SAMPLES[mode]
 
   const selectMode = (nextMode: GeneratorMode) => {
     setMode(nextMode)
-    if (nextMode === 'general') {
+    if (nextMode === 'mixed') {
+      if (!MIXED_CATEGORIES.some(c => c.value === category)) setCategory('all-mixed')
+    } else if (nextMode === 'general') {
       if (!category.startsWith('general-')) setCategory('general-all')
     } else if (nextMode === 'hadith') {
       if (!category.startsWith('hadith-')) setCategory('hadith-all')
     } else if (nextMode === 'sahabah') {
       if (!category.startsWith('sahabah-')) setCategory('sahabah-all')
     } else if (
+      category === 'all-mixed' ||
+      category === 'islamic-studies' ||
       category.startsWith('general-') ||
       category.startsWith('hadith-') ||
       category.startsWith('sahabah-')
@@ -566,16 +589,10 @@ export function CreateQuizClient() {
             {mode === 'mixed' && (
               <div className="border-t border-[#E4E7EC] bg-[#FAF9F6] px-4 py-3 sm:px-6">
                 <p className="mb-2 text-center text-[11px] font-bold text-[#475467]">
-                  Rotates across all 11 verified formats every round — zero repeats in a match
+                  Rotates across all 14 verified formats (Quran, Hadith, Sahabah & General Quiz) — zero repeats in a match
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  {MODE_TILES.filter(
-                    t =>
-                      t.mode !== 'mixed' &&
-                      t.mode !== 'general' &&
-                      t.mode !== 'hadith' &&
-                      t.mode !== 'sahabah'
-                  ).map(tile => (
+                  {MODE_TILES.filter(t => t.mode !== 'mixed').map(tile => (
                     <span
                       key={tile.mode}
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-white px-2.5 py-1 text-[10px] font-bold text-[#344054]"
@@ -663,7 +680,10 @@ export function CreateQuizClient() {
                   <button
                     key={n}
                     type="button"
-                    onClick={() => setCount(n)}
+                    onClick={() => {
+                      setCount(n)
+                      setCountDraft(String(n))
+                    }}
                     aria-pressed={count === n}
                     className={`rounded-xl border-2 py-3 text-sm font-extrabold tabular-nums transition-colors ${
                       count === n
@@ -675,15 +695,24 @@ export function CreateQuizClient() {
                   </button>
                 ))}
                 <input
-                  type="number"
-                  min={1}
-                  max={50}
+                  type="text"
+                  inputMode="numeric"
                   aria-label="Custom number of questions"
                   title="Custom number of questions (1–50)"
-                  value={count}
+                  value={countDraft}
                   onChange={e => {
-                    const n = parseInt(e.target.value, 10)
-                    if (!Number.isNaN(n)) setCount(Math.max(1, Math.min(50, n)))
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 2)
+                    setCountDraft(digits)
+                    if (digits) {
+                      const n = parseInt(digits, 10)
+                      if (n >= 1 && n <= 50) setCount(n)
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = parseInt(countDraft, 10)
+                    const clamped = Number.isFinite(n) && n >= 1 ? Math.min(50, n) : count
+                    setCount(clamped)
+                    setCountDraft(String(clamped))
                   }}
                   placeholder="1–50"
                   className="w-full rounded-xl border-2 border-[#D0D5DD] bg-white px-2 py-3 text-center text-sm font-extrabold text-[#101828] tabular-nums focus:border-[#196CFF] focus:outline-none"
@@ -784,6 +813,55 @@ export function CreateQuizClient() {
               </div>
             </div>
 
+            {/* Match Format (Open, 1v1, 2v2, 3v3, 4v4) */}
+            <div className="md:col-span-2">
+              <span className="mb-2 block text-[11px] font-bold tracking-wider text-[#475467] uppercase">
+                Match Format (Player Cap & Duels)
+              </span>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {([
+                  { label: 'Open (50)', maxPlayers: 50, teamMode: false, teamCount: 2 },
+                  { label: '1v1', maxPlayers: 2, teamMode: false, teamCount: 2 },
+                  { label: '2v2', maxPlayers: 4, teamMode: true, teamCount: 2 },
+                  { label: '3v3', maxPlayers: 6, teamMode: true, teamCount: 2 },
+                  { label: '4v4', maxPlayers: 8, teamMode: true, teamCount: 2 },
+                ] as const).map(fmt => {
+                  const active =
+                    settings.maxPlayers === fmt.maxPlayers &&
+                    settings.teamMode === fmt.teamMode &&
+                    (!fmt.teamMode || settings.teamCount === fmt.teamCount)
+                  return (
+                    <button
+                      key={fmt.label}
+                      type="button"
+                      onClick={() => {
+                        setSettings(prev => ({
+                          ...prev,
+                          maxPlayers: fmt.maxPlayers,
+                          teamMode: fmt.teamMode,
+                          teamCount: fmt.teamCount,
+                        }))
+                        setTeamDraft(String(fmt.teamCount))
+                      }}
+                      aria-pressed={active}
+                      className={`rounded-xl border-2 py-2.5 text-xs font-extrabold transition-colors sm:text-sm ${
+                        active
+                          ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
+                          : 'border-[#E4E7EC] bg-[#FAF9F6] text-[#101828] hover:border-[#A5B4FC]'
+                      }`}
+                    >
+                      {fmt.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="mt-1 text-[10px] font-medium text-[#667085]">
+                {settings.maxPlayers === 50
+                  ? 'Open room — up to 50 players can join.'
+                  : `Capped at ${settings.maxPlayers} players (${settings.maxPlayers === 2 ? '1v1 head-to-head duel' : `${settings.maxPlayers / 2}v${settings.maxPlayers / 2} team match`}).`}
+              </p>
+            </div>
+
             {/* Mode */}
             <div>
               <span className="mb-2 block text-[11px] font-bold tracking-wider text-[#475467] uppercase">
@@ -808,9 +886,10 @@ export function CreateQuizClient() {
                     <button
                       key={n}
                       type="button"
-                      onClick={() =>
-                        setSettings(prev => ({ ...prev, teamMode: true, teamCount: n }))
-                      }
+                      onClick={() => {
+                    setSettings(prev => ({ ...prev, teamMode: true, teamCount: n }))
+                    setTeamDraft(String(n))
+                  }}
                       aria-pressed={active}
                       className={`rounded-xl border-2 py-3 text-xs font-extrabold transition-colors ${
                         active
@@ -823,21 +902,27 @@ export function CreateQuizClient() {
                   )
                 })}
                 <input
-                  type="number"
-                  min={2}
-                  max={12}
+                  type="text"
+                  inputMode="numeric"
                   aria-label="Custom number of teams"
                   title="Custom number of teams (2–12)"
-                  value={settings.teamCount}
+                  value={teamDraft}
                   onChange={e => {
-                    const n = parseInt(e.target.value, 10)
-                    if (!Number.isNaN(n)) {
-                      setSettings(prev => ({
-                        ...prev,
-                        teamMode: true,
-                        teamCount: Math.max(2, Math.min(12, n)),
-                      }))
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 2)
+                    setTeamDraft(digits)
+                    if (digits) {
+                      const n = parseInt(digits, 10)
+                      if (n >= 2 && n <= 12) {
+                        setSettings(prev => ({ ...prev, teamMode: true, teamCount: n }))
+                      }
                     }
+                  }}
+                  onBlur={() => {
+                    const n = parseInt(teamDraft, 10)
+                    const clamped =
+                      Number.isFinite(n) && n >= 2 ? Math.min(12, n) : settings.teamCount
+                    setSettings(prev => ({ ...prev, teamMode: true, teamCount: clamped }))
+                    setTeamDraft(String(clamped))
                   }}
                   placeholder="2–12"
                   className={`w-full rounded-xl border-2 px-1.5 py-3 text-center text-xs font-extrabold tabular-nums focus:outline-none ${

@@ -252,6 +252,8 @@ export const SURAHS: SurahMeta[] = [
 
 export type GeneratorCategory =
   | 'all'
+  | 'all-mixed'
+  | 'islamic-studies'
   | 'juz-amma'
   | 'animals'
   | 'nature'
