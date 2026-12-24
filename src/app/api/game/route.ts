@@ -39,6 +39,12 @@ export type RoomSettings = {
   leaderboardSeconds: 10 | 15
 }
 
+export type ChatReplyRef = {
+  id: string
+  name: string
+  text: string
+}
+
 export type ChatMessage = {
   id: string
   senderId: string
@@ -46,6 +52,7 @@ export type ChatMessage = {
   isHost: boolean
   text: string
   at: number
+  replyTo?: ChatReplyRef
 }
 
 export type ReactionItem = {
@@ -774,7 +781,7 @@ export async function GET(req: Request) {
   }
 
   const reactions = (room.reactions ?? []).filter(item => now - item.at <= 6000).slice(-14)
-  const chat = (room.chat ?? []).slice(-40)
+  const chat = (room.chat ?? []).slice(-60)
 
   const contextNote =
     q && (showAnswer || (isHostCaller && !isHostPlaying))
@@ -1065,8 +1072,21 @@ export async function POST(req: Request) {
     if (timing.effectivePhase !== 'lobby' && timing.effectivePhase !== 'finished') {
       return bad('Chat is only open in the lobby and after the game.')
     }
-    const text = stripControlChars(String(b.text ?? '')).trim().slice(0, 160)
+    const text = stripControlChars(String(b.text ?? '')).trim().slice(0, 240)
     if (!text) return bad('Type a message first.')
+
+    const replyToId = typeof b.replyToId === 'string' ? b.replyToId.trim() : ''
+    let replyTo: ChatReplyRef | undefined
+    if (replyToId) {
+      const targetMsg = (room.chat ?? []).find(m => m.id === replyToId)
+      if (targetMsg) {
+        replyTo = {
+          id: targetMsg.id,
+          name: targetMsg.name,
+          text: Array.from(targetMsg.text).slice(0, 100).join(''),
+        }
+      }
+    }
 
     let senderId = ''
     let senderName = ''
@@ -1102,8 +1122,9 @@ export async function POST(req: Request) {
       isHost: isHostSender,
       text,
       at: Date.now(),
+      ...(replyTo ? { replyTo } : {}),
     }
-    const kept = (room.chat ?? []).slice(-39)
+    const kept = (room.chat ?? []).slice(-59)
     await r.set(k, { ...room, chat: [...kept, msg] }, { ex: TTL })
     invalidateRoomCache(code)
     return Response.json({ ok: true, message: msg })

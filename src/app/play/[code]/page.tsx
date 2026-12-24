@@ -16,6 +16,7 @@ import {
   FlatUsersIcon,
 } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
+import { LobbyModeOption, LobbyModeSelect } from '@/components/LobbyModeSelect'
 import {
   LeaderboardEntry,
   MentimeterLeaderboard,
@@ -128,22 +129,22 @@ const OPTION_STYLES = [
   { letter: 'D', badge: 'bg-[#F5A623] text-[#101828]', bar: 'bg-[#F5A623]' },
 ]
 
-const LOBBY_MODES: { value: GeneratorMode; label: string }[] = [
-  { value: 'mixed', label: 'Mixed (All 14 Formats)' },
-  { value: 'multi-icon', label: 'Multi-Icon Combo' },
-  { value: 'ayah-clue', label: 'Ayah & Meaning' },
-  { value: 'audio-guess', label: 'Audio Recitation' },
-  { value: 'fill-blank', label: 'Fill in the Blank' },
-  { value: 'next-ayah', label: 'Next Ayah' },
-  { value: 'makki-madani', label: 'Makki vs Madani' },
-  { value: 'prophet-story', label: 'Prophet Story' },
-  { value: 'order-number', label: 'Surah Order' },
-  { value: 'odd-one-out', label: 'Odd One Out' },
-  { value: 'verse-count', label: 'Count & Meaning' },
-  { value: 'type-answer', label: 'Type Answer' },
-  { value: 'hadith', label: 'Hadith & Evidence' },
-  { value: 'sahabah', label: 'Sahabah Studies' },
-  { value: 'general', label: 'General Quiz' },
+const LOBBY_MODES: LobbyModeOption[] = [
+  { value: 'mixed', label: 'Mixed (All 14 Formats)', group: 'All' },
+  { value: 'multi-icon', label: 'Multi-Icon Combo', group: 'Quran' },
+  { value: 'ayah-clue', label: 'Ayah & Meaning', group: 'Quran' },
+  { value: 'audio-guess', label: 'Audio Recitation', group: 'Quran' },
+  { value: 'fill-blank', label: 'Fill in the Blank', group: 'Quran' },
+  { value: 'next-ayah', label: 'Next Ayah', group: 'Quran' },
+  { value: 'makki-madani', label: 'Makki vs Madani', group: 'Quran' },
+  { value: 'prophet-story', label: 'Prophet Story', group: 'Quran' },
+  { value: 'order-number', label: 'Surah Order', group: 'Quran' },
+  { value: 'odd-one-out', label: 'Odd One Out', group: 'Quran' },
+  { value: 'verse-count', label: 'Count & Meaning', group: 'Quran' },
+  { value: 'type-answer', label: 'Type Answer', group: 'Quran' },
+  { value: 'hadith', label: 'Hadith & Evidence', group: 'Islamic' },
+  { value: 'sahabah', label: 'Sahabah Studies', group: 'Islamic' },
+  { value: 'general', label: 'General Quiz', group: 'General' },
 ]
 
 function getLobbyCategories(mode: GeneratorMode): { value: GeneratorCategory; label: string }[] {
@@ -1904,11 +1905,13 @@ function PlayRoomInner() {
                         <label htmlFor="lobby-mode-select" className="sr-only">
                           Quiz Mode
                         </label>
-                        <select
+                        <LobbyModeSelect
                           id="lobby-mode-select"
                           value={lobbyMode}
-                          onChange={e => {
-                            const nextM = e.target.value as GeneratorMode
+                          options={LOBBY_MODES}
+                          disabled={lobbyUpdatingQ}
+                          isDark={theme.isDark}
+                          onChange={nextM => {
                             setLobbyMode(nextM)
                             const cats = getLobbyCategories(nextM)
                             const nextCat = cats.some(c => c.value === lobbyCategory)
@@ -1917,14 +1920,7 @@ function PlayRoomInner() {
                             setLobbyCategory(nextCat)
                             void handleLobbyUpdateQuestions(undefined, nextM, nextCat)
                           }}
-                          className="rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:w-56"
-                        >
-                          {LOBBY_MODES.map(m => (
-                            <option key={m.value} value={m.value}>
-                              {m.label}
-                            </option>
-                          ))}
-                        </select>
+                        />
 
                         <div className="flex flex-1 flex-wrap gap-1.5">
                           {getLobbyCategories(lobbyMode).map(cat => {
