@@ -29,7 +29,7 @@ const MODE_TILES: {
   accent: string
   tint: string
 }[] = [
-  { mode: 'mixed', icon: 'star', label: 'Mixed', hint: 'All 11 formats', accent: '#196CFF', tint: '#EEF4FF' },
+  { mode: 'mixed', icon: 'star', label: 'Mixed', hint: 'All 14 formats', accent: '#196CFF', tint: '#EEF4FF' },
   { mode: 'multi-icon', icon: 'elephant', label: 'Multi-Icon', hint: 'Combine 2–4 clues', accent: '#196CFF', tint: '#EEF4FF' },
   { mode: 'ayah-clue', icon: 'book', label: 'Ayah & Meaning', hint: 'Arabic + translation', accent: '#0F9D7A', tint: '#D1FAE5' },
   { mode: 'audio-guess', icon: 'headphones', label: 'Audio Guess', hint: 'Listen & pick Surah', accent: '#4F46E5', tint: '#EEF2FF' },
@@ -59,10 +59,10 @@ type PreviewSample = {
 }
 
 const OPTION_META = [
-  { letter: 'A', badge: 'bg-[#196CFF] text-white' },
-  { letter: 'B', badge: 'bg-[#FF5A5F] text-white' },
-  { letter: 'C', badge: 'bg-[#0F9D7A] text-white' },
-  { letter: 'D', badge: 'bg-[#F5A623] text-[#101828]' },
+  { letter: 'A', badge: 'bg-[#3B66F5] text-white', hex: '#3B66F5' },
+  { letter: 'B', badge: 'bg-[#E85D75] text-white', hex: '#E85D75' },
+  { letter: 'C', badge: 'bg-[#00A88F] text-white', hex: '#00A88F' },
+  { letter: 'D', badge: 'bg-[#F4A62A] text-[#101828]', hex: '#F4A62A' },
 ]
 
 const MODE_SAMPLES: Record<GeneratorMode, PreviewSample> = {
@@ -360,15 +360,15 @@ export function CreateQuizClient() {
               ← Back to Home
             </Link>
             <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-[#101828] sm:text-4xl">
-              Host a Live Surah Quiz
+              Host a Live Quiz
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#475467] sm:text-base">
-              Pick a quiz mode, topic, and game rules — we generate verified, non-repeating questions straight from our Qur&apos;an database.
+              Pick a quiz mode, topic, and game rules — we generate verified, non-repeating questions across Qur&apos;an, Sahih Hadith, Sahabah Studies &amp; General Knowledge.
             </p>
           </div>
           <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full border border-[#A7F3D0] bg-[#D1FAE5] px-3.5 py-1.5 text-xs font-bold text-[#065F46]">
             <FlatCheckIcon className="h-3.5 w-3.5" />
-            Verified 114-Surah Database
+            14 Verified Quiz Formats
           </span>
         </div>
 
@@ -445,14 +445,14 @@ export function CreateQuizClient() {
             })}
           </div>
 
-          {/* Instant Live Quiz Preview Card */}
+          {/* Open Mentimeter Live Quiz Preview Card */}
           <div
             key={mode}
-            className="stage-enter overflow-hidden rounded-2xl border border-[#D0D5DD] bg-white shadow-[0_20px_50px_-34px_rgba(16,24,40,0.2)]"
+            className="stage-enter overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_24px_60px_-36px_rgba(16,24,40,0.22)]"
           >
-            {/* Top Presenter Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E7EC] bg-[#FAF9F6] px-4 py-2.5 sm:px-6">
-              <span className="flex items-center gap-2 text-xs font-extrabold text-[#101828]">
+            {/* Whisper-Quiet Top Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-5 py-3 sm:px-7">
+              <span className="flex items-center gap-2 text-xs font-bold text-[#101828]">
                 <span
                   className="flex h-6 w-6 items-center justify-center rounded-md"
                   style={{ backgroundColor: activeMode.tint, color: activeMode.accent }}
@@ -461,45 +461,70 @@ export function CreateQuizClient() {
                 </span>
                 Sample Preview · {activeMode.label}
               </span>
-              <span className="rounded-full bg-[#101828] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
+              <span className="rounded-full bg-[#F4F1EA] px-3 py-0.5 text-[10px] font-bold tracking-wide text-[#475467] uppercase">
                 How players see this round
               </span>
             </div>
 
-            {/* Preview Body */}
-            <div className="mx-auto max-w-3xl p-5 sm:p-8">
-              <div className="text-center">
-                <p className="text-xs font-bold tracking-[0.12em] text-[#196CFF] uppercase sm:text-sm">
-                  {activeSample.prompt}
-                </p>
+            {/* Preview Body — Matches Live Mentimeter Room */}
+            <div className="mx-auto max-w-4xl p-5 sm:p-8">
+              {/* Left-aligned editorial prompt + compact circular SVG clock */}
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold tracking-[0.14em] text-[#667085] uppercase">
+                    Question 3 of 10 · {activeMode.label}
+                  </p>
+                  <h3 className="mt-1.5 text-lg font-extrabold tracking-[-0.03em] text-[#101828] sm:text-2xl">
+                    {activeSample.prompt}
+                  </h3>
+                </div>
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center sm:h-16 sm:w-16" aria-hidden="true">
+                  <svg className="h-full w-full -rotate-90" viewBox="0 0 64 64">
+                    <circle cx="32" cy="32" r="27" fill="#F4F1EA" stroke="#E5E7EB" strokeWidth="4.5" />
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="27"
+                      fill="none"
+                      stroke="#3B66F5"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeDasharray="169.6"
+                      strokeDashoffset="34"
+                    />
+                  </svg>
+                  <span className="absolute text-base font-extrabold text-[#101828] tabular-nums sm:text-lg">
+                    18
+                  </span>
+                </div>
+              </div>
 
-                {/* Multi-Icon Tiles with + */}
+              {/* Open-canvas visual / Arabic clue */}
+              <div className="my-6 flex flex-col items-center justify-center text-center">
                 {activeSample.clues && activeSample.clues.length > 1 ? (
-                  <div className="my-5 flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="flex flex-wrap items-center justify-center gap-3">
                     {activeSample.clues.map((ic, idx) => (
-                      <span key={`${ic}-${idx}`} className="flex items-center gap-2.5">
-                        <span className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] text-[#196CFF] sm:h-16 sm:w-16">
+                      <span key={`${ic}-${idx}`} className="flex items-center gap-3">
+                        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FAF9F6] text-[#3B66F5] sm:h-16 sm:w-16">
                           <FlatClueIcon clue={ic} className="h-7 w-7 sm:h-8 sm:w-8" />
                         </span>
                         {idx < activeSample.clues!.length - 1 && (
-                          <span className="text-lg font-extrabold text-[#196CFF]">+</span>
+                          <span className="text-lg font-extrabold text-[#3B66F5]">+</span>
                         )}
                       </span>
                     ))}
                   </div>
-                ) : activeSample.icon ? (
-                  <div className="my-5 flex justify-center">
-                    <span className="flex min-h-16 min-w-16 items-center justify-center rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] px-4 text-[#196CFF]">
-                      <FlatClueIcon clue={activeSample.icon} className="h-8 w-8" />
-                    </span>
-                  </div>
+                ) : activeSample.icon && !activeSample.arabic && !activeSample.translation && !activeSample.audioUrl ? (
+                  <span className="flex min-h-16 min-w-16 items-center justify-center rounded-2xl bg-[#FAF9F6] px-4 text-[#3B66F5]">
+                    <FlatClueIcon clue={activeSample.icon} className="h-8 w-8" />
+                  </span>
                 ) : null}
 
-                {/* Arabic Ayah (Scheherazade New, RTL) */}
+                {/* Open Arabic Ayah (Scheherazade New, RTL — no boxed border) */}
                 {activeSample.arabic && (
                   <p
                     dir="rtl"
-                    className="font-arabic mx-auto my-3 max-w-xl rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-5 py-3.5 text-2xl leading-relaxed text-[#101828] sm:text-3xl"
+                    className="font-arabic mx-auto my-1 max-w-2xl text-3xl leading-[1.8] text-[#101828] sm:text-4xl"
                   >
                     {activeSample.arabic}
                   </p>
@@ -507,14 +532,14 @@ export function CreateQuizClient() {
 
                 {/* English Translation / Blank */}
                 {activeSample.translation && (
-                  <p className="mx-auto my-2.5 max-w-xl text-sm leading-relaxed font-semibold text-[#344054] sm:text-base">
+                  <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed font-medium text-[#475467] sm:text-base">
                     {activeSample.translation}
                   </p>
                 )}
 
                 {/* Playable Audio Recitation Preview */}
                 {activeSample.audioUrl && (
-                  <div className="mx-auto my-4 max-w-sm rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-2.5">
+                  <div className="mx-auto mt-3 w-full max-w-sm rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-2.5">
                     <audio
                       controls
                       preload="none"
@@ -526,7 +551,7 @@ export function CreateQuizClient() {
 
                 {/* Warm Marigold Hint Pill */}
                 {activeSample.hint && (
-                  <span className="mt-2 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
+                  <span className="mt-3 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
                     Hint: {activeSample.hint}
                   </span>
                 )}
@@ -534,12 +559,12 @@ export function CreateQuizClient() {
 
               {/* Answer Options */}
               {mode === 'type-answer' ? (
-                <div className="mx-auto mt-6 max-w-md space-y-2.5">
-                  <div className="flex items-center gap-2 rounded-xl border-2 border-[#4F46E5] bg-[#EEF2FF]/50 px-4 py-3">
+                <div className="mx-auto mt-4 max-w-md space-y-2.5">
+                  <div className="flex items-center gap-2 rounded-xl border-2 border-[#3B66F5] bg-[#EEF4FF]/60 px-4 py-3">
                     <span className="flex-1 text-left text-sm font-bold text-[#101828]">
                       Al-Ankabut
                     </span>
-                    <span className="rounded-lg bg-[#4F46E5] px-3 py-1 text-xs font-extrabold text-white">
+                    <span className="rounded-lg bg-[#3B66F5] px-3 py-1 text-xs font-extrabold text-white">
                       Lock Answer
                     </span>
                   </div>
@@ -548,39 +573,37 @@ export function CreateQuizClient() {
                   </p>
                 </div>
               ) : (
-                <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {activeSample.options.map((opt, idx) => {
-                  const meta = OPTION_META[idx] ?? OPTION_META[0]
-                  const isCorrect = activeSample.answer === idx
-                  return (
-                    <div
-                      key={`${meta.letter}-${opt}`}
-                      className={`flex items-center justify-between gap-2.5 rounded-xl border-2 px-3.5 py-3 text-left ${
-                        isCorrect
-                          ? 'border-[#0F9D7A] bg-[#D1FAE5]/45'
-                          : 'border-[#E4E7EC] bg-white'
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-extrabold ${
-                            isCorrect ? 'bg-[#0F9D7A] text-white' : meta.badge
-                          }`}
-                        >
-                          {isCorrect ? <FlatCheckIcon className="h-3.5 w-3.5" /> : meta.letter}
-                        </span>
-                        <span className="text-xs font-extrabold leading-snug text-[#101828] sm:text-sm">
-                          {opt}
-                        </span>
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {activeSample.options.map((opt, idx) => {
+                    const meta = OPTION_META[idx] ?? OPTION_META[0]
+                    const isCorrect = activeSample.answer === idx
+                    return (
+                      <div
+                        key={`${meta.letter}-${opt}`}
+                        className={`flex items-center justify-between gap-2.5 rounded-xl px-4 py-3.5 text-left ${
+                          isCorrect
+                            ? 'bg-[#D1FAE5]/60 ring-2 ring-[#00A88F]'
+                            : 'bg-[#FAF9F6]'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="h-3.5 w-3.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: isCorrect ? '#00A88F' : meta.hex }}
+                          />
+                          <span className="text-xs font-bold leading-snug text-[#101828] sm:text-sm">
+                            {opt}
+                          </span>
+                        </div>
+                        {isCorrect && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#00A88F] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                            <FlatCheckIcon className="h-3 w-3" />
+                            Sample Answer
+                          </span>
+                        )}
                       </div>
-                      {isCorrect && (
-                        <span className="shrink-0 rounded-full bg-[#0F9D7A] px-2 py-0.5 text-[10px] font-bold text-white">
-                          Sample Answer
-                        </span>
-                      )}
-                    </div>
-                  )
-                })}
+                    )
+                  })}
                 </div>
               )}
             </div>
