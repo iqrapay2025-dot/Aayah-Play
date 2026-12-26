@@ -59,6 +59,30 @@ function FlatIcon({ children, className = 'h-4 w-4' }: { children: ReactNode; cl
   )
 }
 
+function CountryFlag({ code, name }: { code: string; name: string }) {
+  const [failed, setFailed] = useState(false)
+  const cc = code.trim().toLowerCase()
+  if (failed || !/^[a-z]{2}$/.test(cc)) {
+    return (
+      <span className="inline-flex h-4 w-6 shrink-0 items-center justify-center rounded-[3px] bg-[#F4F1EA] font-mono text-[9px] font-extrabold text-[#475467]">
+        {code.toUpperCase()}
+      </span>
+    )
+  }
+  return (
+    <img
+      src={`https://flagcdn.com/w40/${cc}.png`}
+      srcSet={`https://flagcdn.com/w80/${cc}.png 2x`}
+      width={24}
+      height={16}
+      alt={`${name} flag`}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="h-4 w-6 shrink-0 rounded-[3px] border border-[#E4E7EC] object-cover"
+    />
+  )
+}
+
 export function AdminDashboardClient() {
   const [checking, setChecking] = useState(true)
   const [configured, setConfigured] = useState(true)
@@ -1069,10 +1093,8 @@ export function AdminDashboardClient() {
                 (data?.topCountries ?? []).slice(0, 8).map((item, idx) => (
                   <div key={item.key}>
                     <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="shrink-0 rounded-md bg-[#F4F1EA] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#475467]">
-                          {item.key}
-                        </span>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <CountryFlag code={item.key} name={item.label} />
                         <span className="truncate text-[#101828]">{item.label}</span>
                       </span>
                       <span className="shrink-0 text-[#475467] tabular-nums">

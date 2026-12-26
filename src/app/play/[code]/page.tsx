@@ -2014,289 +2014,418 @@ function PlayRoomInner() {
                   </div>
                 </section>
 
-                {/* Host Quick Settings (hidden in fullscreen to keep single-viewport zero scroll) */}
-                {session.host && !isFullscreen && (
-                  <section
-                    className="rounded-2xl border p-4 sm:p-5"
-                    style={themeCardStyle}
-                  >
-                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
-                      <div>
-                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Timer</p>
-                        <div className="mt-2 grid grid-cols-4 gap-1">
-                          {([10, 15, 20, 30] as const).map(sec => (
-                            <button
-                              key={sec}
-                              type="button"
-                              onClick={() => updateSettings({ seconds: sec })}
-                              className={`rounded-lg border py-1.5 text-xs font-bold ${
-                                view.settings.seconds === sec
-                                  ? 'border-[#196CFF] bg-[#196CFF] text-white'
-                                  : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
+                {/* Host Room Settings — Opaque Scandinavian Mentimeter Card (hidden in fullscreen) */}
+                {session.host && !isFullscreen && (() => {
+                  const activeFormatLabel =
+                    (view.settings.maxPlayers ?? 200) === 2 && !view.settings.teamMode
+                      ? '1v1'
+                      : (view.settings.maxPlayers ?? 200) === 4 && view.settings.teamMode
+                        ? '2v2'
+                        : (view.settings.maxPlayers ?? 200) === 6 && view.settings.teamMode
+                          ? '3v3'
+                          : (view.settings.maxPlayers ?? 200) === 8 && view.settings.teamMode
+                            ? '4v4'
+                            : view.settings.teamMode
+                              ? `${view.settings.teamCount ?? 2} Teams`
+                              : 'Open'
+                  const trackCls = theme.isDark
+                    ? 'bg-white/10 border border-white/10'
+                    : 'bg-[#F4F1EA]'
+                  const tileCls = theme.isDark
+                    ? 'border-white/10 bg-white/[0.04]'
+                    : 'border-[#E4E7EC] bg-[#FAF9F6]'
+                  const segActiveCls = theme.isDark
+                    ? 'bg-[#3B66F5] text-white shadow-sm'
+                    : 'bg-white text-[#101828] shadow-sm'
+                  const segIdleCls = theme.isDark
+                    ? 'text-[#CBD5E1] hover:text-white'
+                    : 'text-[#475467] hover:text-[#101828]'
+                  const eyebrowCls = theme.isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
+
+                  return (
+                    <section
+                      className={`rounded-3xl border p-5 shadow-[0_18px_46px_-30px_rgba(16,24,40,0.16)] sm:p-7 ${
+                        theme.isDark
+                          ? 'border-white/12 bg-[#11162B] text-[#F8FAFC]'
+                          : 'border-[#E4E7EC] bg-white text-[#101828]'
+                      }`}
+                    >
+                      {/* Card Header */}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                              theme.isDark
+                                ? 'bg-[#3B66F5]/20 text-[#93C5FD]'
+                                : 'bg-[#EEF4FF] text-[#3B66F5]'
+                            }`}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth={2}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-[18px] w-[18px]"
+                              aria-hidden="true"
+                            >
+                              <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+                              <circle cx="16" cy="6" r="2" />
+                              <circle cx="10" cy="12" r="2" />
+                              <circle cx="18" cy="18" r="2" />
+                            </svg>
+                          </span>
+                          <div>
+                            <h2 className="text-base font-extrabold tracking-[-0.02em]">
+                              Room Settings
+                            </h2>
+                            <p
+                              className={`text-xs font-medium ${
+                                theme.isDark ? 'text-[#CBD5E1]' : 'text-[#667085]'
                               }`}
                             >
-                              {sec}s
-                            </button>
-                          ))}
+                              Adjust rules or switch quiz anytime before starting
+                            </p>
+                          </div>
                         </div>
-                      </div>
 
-                      <div>
-                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Scoring</p>
-                        <div className="mt-2 flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ speedScoring: true })}
-                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
-                              view.settings.speedScoring
-                                ? 'border-[#0F9D7A] bg-[#0F9D7A] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                            }`}
-                          >
-                            Speed
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ speedScoring: false })}
-                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
-                              !view.settings.speedScoring
-                                ? 'border-[#0F9D7A] bg-[#0F9D7A] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                            }`}
-                          >
-                            Fixed
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Leaderboard</p>
-                        <div className="mt-2 flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ showLeaderboard: true })}
-                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
-                              view.settings.showLeaderboard
-                                ? 'border-[#101828] bg-[#101828] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                            }`}
-                          >
-                            Show
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ showLeaderboard: false })}
-                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
-                              !view.settings.showLeaderboard
-                                ? 'border-[#101828] bg-[#101828] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                            }`}
-                          >
-                            End
-                          </button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Teams (2–12)</p>
-                        <div className="mt-2 grid grid-cols-5 gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ teamMode: false })}
-                            className={`rounded-lg border py-1.5 text-[10px] font-bold ${
-                              !view.settings.teamMode
-                                ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                            }`}
-                          >
-                            Solo
-                          </button>
-                          {([2, 3, 4] as const).map(n => (
-                            <button
-                              key={n}
-                              type="button"
-                              onClick={() => updateSettings({ teamMode: true, teamCount: n })}
-                              className={`rounded-lg border py-1.5 text-[10px] font-bold ${
-                                view.settings.teamMode && (view.settings.teamCount ?? 2) === n
-                                  ? 'border-[#FF5A5F] bg-[#FF5A5F] text-white'
-                                  : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                              }`}
-                            >
-                              {n}T
-                            </button>
-                          ))}
-                          <input
-                            type="number"
-                            min={2}
-                            max={12}
-                            aria-label="Custom team count"
-                            value={view.settings.teamCount ?? 2}
-                            onChange={e => {
-                              const n = parseInt(e.target.value, 10)
-                              if (!Number.isNaN(n)) {
-                                updateSettings({
-                                  teamMode: true,
-                                  teamCount: Math.max(2, Math.min(12, n)),
-                                })
-                              }
-                            }}
-                            className="w-full rounded-lg border border-[#D0D5DD] bg-white px-1 py-1 text-center text-[10px] font-bold text-[#101828] tabular-nums"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">Late Join</p>
-                        <div className="mt-2 flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ allowLateJoin: true })}
-                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
-                              view.settings.allowLateJoin
-                                ? 'border-[#F5A623] bg-[#F5A623] text-[#101828]'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                            }`}
-                          >
-                            On
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSettings({ allowLateJoin: false })}
-                            className={`flex-1 rounded-lg border py-1.5 text-xs font-bold ${
-                              !view.settings.allowLateJoin
-                                ? 'border-[#F5A623] bg-[#F5A623] text-[#101828]'
-                                : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
-                            }`}
-                          >
-                            Off
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Step 2: Change Quiz Mode, Topic or Scope right in the Waiting Room */}
-                    <div className="mt-4 space-y-3 border-t border-[#E4E7EC] pt-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[11px] font-bold tracking-wider text-[#0F9D7A] uppercase">
-                          Step 2 · Pick Quiz Mode & Topic / Scope
-                        </p>
-                        <button
-                          type="button"
-                          disabled={lobbyUpdatingQ}
-                          onClick={() =>
-                            void handleLobbyUpdateQuestions(
-                              lobbyCountDraft ? parseInt(lobbyCountDraft, 10) || view.total : view.total,
-                              lobbyMode,
-                              lobbyCategory
-                            )
-                          }
-                          className="rounded-lg bg-[#0F9D7A] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#0D8A6B] disabled:opacity-50"
+                        <span
+                          className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold tabular-nums ${
+                            theme.isDark
+                              ? 'bg-white/10 text-[#E2E8F0]'
+                              : 'bg-[#F4F1EA] text-[#475467]'
+                          }`}
                         >
-                          {lobbyUpdatingQ ? 'Updating…' : 'Apply Quiz'}
-                        </button>
+                          {view.settings.seconds}s · {view.total}Q · {activeFormatLabel}
+                        </span>
                       </div>
 
-                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                        <label htmlFor="lobby-mode-select" className="sr-only">
-                          Quiz Mode
-                        </label>
-                        <LobbyModeSelect
-                          id="lobby-mode-select"
-                          value={lobbyMode}
-                          options={LOBBY_MODES}
-                          disabled={lobbyUpdatingQ}
-                          isDark={theme.isDark}
-                          onChange={nextM => {
-                            setLobbyMode(nextM)
-                            const cats = getLobbyCategories(nextM)
-                            const nextCat = cats.some(c => c.value === lobbyCategory)
-                              ? lobbyCategory
-                              : cats[0].value
-                            setLobbyCategory(nextCat)
-                            void handleLobbyUpdateQuestions(undefined, nextM, nextCat)
-                          }}
-                        />
+                      {/* Quiz Mode & Topic Scope Tray */}
+                      <div className={`mt-5 space-y-3.5 rounded-2xl border p-4 sm:p-5 ${tileCls}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p
+                            className={`text-[11px] font-extrabold tracking-[0.1em] uppercase ${
+                              theme.isDark ? 'text-[#93C5FD]' : 'text-[#3B66F5]'
+                            }`}
+                          >
+                            Quiz Mode &amp; Topic
+                          </p>
+                          <button
+                            type="button"
+                            disabled={lobbyUpdatingQ}
+                            onClick={() =>
+                              void handleLobbyUpdateQuestions(
+                                lobbyCountDraft
+                                  ? parseInt(lobbyCountDraft, 10) || view.total
+                                  : view.total,
+                                lobbyMode,
+                                lobbyCategory
+                              )
+                            }
+                            className="btn-slide rounded-full bg-[#3B66F5] px-4 py-1.5 text-xs font-extrabold text-white shadow-[0_8px_18px_-10px_rgba(59,102,245,0.75)] hover:bg-[#2E55DC] disabled:opacity-50"
+                          >
+                            {lobbyUpdatingQ ? 'Updating…' : 'Apply Quiz'}
+                          </button>
+                        </div>
 
-                        <div className="flex flex-1 flex-wrap gap-1.5">
-                          {getLobbyCategories(lobbyMode).map(cat => {
-                            const active = lobbyCategory === cat.value
-                            return (
+                        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                          <label htmlFor="lobby-mode-select" className="sr-only">
+                            Quiz Mode
+                          </label>
+                          <div className="shrink-0">
+                            <LobbyModeSelect
+                              id="lobby-mode-select"
+                              value={lobbyMode}
+                              options={LOBBY_MODES}
+                              disabled={lobbyUpdatingQ}
+                              isDark={theme.isDark}
+                              onChange={nextM => {
+                                setLobbyMode(nextM)
+                                const cats = getLobbyCategories(nextM)
+                                const nextCat = cats.some(c => c.value === lobbyCategory)
+                                  ? lobbyCategory
+                                  : cats[0].value
+                                setLobbyCategory(nextCat)
+                                void handleLobbyUpdateQuestions(undefined, nextM, nextCat)
+                              }}
+                            />
+                          </div>
+
+                          <div className="flex flex-1 flex-wrap gap-1.5">
+                            {getLobbyCategories(lobbyMode).map(cat => {
+                              const active = lobbyCategory === cat.value
+                              return (
+                                <button
+                                  key={cat.value}
+                                  type="button"
+                                  disabled={lobbyUpdatingQ}
+                                  onClick={() => {
+                                    setLobbyCategory(cat.value)
+                                    void handleLobbyUpdateQuestions(undefined, lobbyMode, cat.value)
+                                  }}
+                                  className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition-all disabled:opacity-50 ${
+                                    active
+                                      ? 'border-[#3B66F5] bg-[#3B66F5] text-white shadow-sm'
+                                      : theme.isDark
+                                        ? 'border-white/12 bg-white/5 text-[#CBD5E1] hover:border-white/30 hover:text-white'
+                                        : 'border-[#E4E7EC] bg-white text-[#475467] hover:border-[#3B66F5]/50 hover:text-[#101828]'
+                                  }`}
+                                >
+                                  {cat.label}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Game Rules Bento Grid (6 Unified Segmented Pill Tiles) */}
+                      <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                        {/* 1. Timer */}
+                        <div className={`rounded-2xl border p-3.5 ${tileCls}`}>
+                          <p
+                            className={`text-[10px] font-extrabold tracking-[0.1em] uppercase ${eyebrowCls}`}
+                          >
+                            Timer
+                          </p>
+                          <div className={`mt-2.5 grid grid-cols-4 gap-1 rounded-full p-1 ${trackCls}`}>
+                            {([10, 15, 20, 30] as const).map(sec => (
                               <button
-                                key={cat.value}
+                                key={sec}
                                 type="button"
-                                disabled={lobbyUpdatingQ}
-                                onClick={() => {
-                                  setLobbyCategory(cat.value)
-                                  void handleLobbyUpdateQuestions(undefined, lobbyMode, cat.value)
-                                }}
-                                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
-                                  active
-                                    ? 'border-[#0F9D7A] bg-[#D1FAE5] text-[#047857]'
-                                    : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828] hover:border-[#6EE7B7]'
+                                onClick={() => updateSettings({ seconds: sec })}
+                                className={`rounded-full py-1.5 text-xs font-bold tabular-nums transition-all ${
+                                  view.settings.seconds === sec ? segActiveCls : segIdleCls
                                 }`}
                               >
-                                {cat.label}
+                                {sec}s
                               </button>
-                            )
-                          })}
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    </div>
 
-                    {/* Questions Count & Match Format in Ready Screen (also after Play Again!) */}
-                    <div className="mt-4 grid grid-cols-1 gap-3.5 border-t border-[#E4E7EC] pt-4 sm:grid-cols-2">
-                      <div>
-                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">
-                          Questions ({view.total} ready)
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-1">
-                          {([5, 10, 15, 20] as const).map(n => (
+                        {/* 2. Scoring */}
+                        <div className={`rounded-2xl border p-3.5 ${tileCls}`}>
+                          <p
+                            className={`text-[10px] font-extrabold tracking-[0.1em] uppercase ${eyebrowCls}`}
+                          >
+                            Scoring
+                          </p>
+                          <div className={`mt-2.5 grid grid-cols-2 gap-1 rounded-full p-1 ${trackCls}`}>
                             <button
-                              key={n}
                               type="button"
-                              disabled={lobbyUpdatingQ}
-                              onClick={() => void handleLobbyUpdateQuestions(n)}
-                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold tabular-nums ${
-                                view.total === n
-                                  ? 'border-[#101828] bg-[#101828] text-white'
-                                  : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
+                              onClick={() => updateSettings({ speedScoring: true })}
+                              className={`rounded-full py-1.5 text-xs font-bold transition-all ${
+                                view.settings.speedScoring ? segActiveCls : segIdleCls
                               }`}
                             >
-                              {n}
+                              Speed
                             </button>
-                          ))}
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            aria-label="Custom question count"
-                            value={lobbyCountDraft}
-                            onChange={e =>
-                              setLobbyCountDraft(e.target.value.replace(/\D/g, '').slice(0, 2))
-                            }
-                            placeholder="1–50"
-                            className="w-14 rounded-lg border border-[#D0D5DD] bg-white px-2 py-1.5 text-center text-xs font-bold text-[#101828] tabular-nums"
-                          />
-                          <button
-                            type="button"
-                            disabled={lobbyUpdatingQ || !lobbyCountDraft}
-                            onClick={() => {
-                              const n = parseInt(lobbyCountDraft, 10)
-                              if (Number.isFinite(n) && n >= 1) {
-                                void handleLobbyUpdateQuestions(n)
-                              }
-                            }}
-                            className="rounded-lg bg-[#196CFF] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ speedScoring: false })}
+                              className={`rounded-full py-1.5 text-xs font-bold transition-all ${
+                                !view.settings.speedScoring ? segActiveCls : segIdleCls
+                              }`}
+                            >
+                              Fixed
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 3. Leaderboard */}
+                        <div className={`rounded-2xl border p-3.5 ${tileCls}`}>
+                          <p
+                            className={`text-[10px] font-extrabold tracking-[0.1em] uppercase ${eyebrowCls}`}
                           >
-                            {lobbyUpdatingQ ? '…' : 'Set'}
-                          </button>
+                            Leaderboard
+                          </p>
+                          <div className={`mt-2.5 grid grid-cols-2 gap-1 rounded-full p-1 ${trackCls}`}>
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ showLeaderboard: true })}
+                              className={`rounded-full py-1.5 text-xs font-bold transition-all ${
+                                view.settings.showLeaderboard ? segActiveCls : segIdleCls
+                              }`}
+                            >
+                              After Each Q
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ showLeaderboard: false })}
+                              className={`rounded-full py-1.5 text-xs font-bold transition-all ${
+                                !view.settings.showLeaderboard ? segActiveCls : segIdleCls
+                              }`}
+                            >
+                              Final Only
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 4. Late Join */}
+                        <div className={`rounded-2xl border p-3.5 ${tileCls}`}>
+                          <p
+                            className={`text-[10px] font-extrabold tracking-[0.1em] uppercase ${eyebrowCls}`}
+                          >
+                            Late Join
+                          </p>
+                          <div className={`mt-2.5 grid grid-cols-2 gap-1 rounded-full p-1 ${trackCls}`}>
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ allowLateJoin: true })}
+                              className={`rounded-full py-1.5 text-xs font-bold transition-all ${
+                                view.settings.allowLateJoin ? segActiveCls : segIdleCls
+                              }`}
+                            >
+                              Allowed
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateSettings({ allowLateJoin: false })}
+                              className={`rounded-full py-1.5 text-xs font-bold transition-all ${
+                                !view.settings.allowLateJoin ? segActiveCls : segIdleCls
+                              }`}
+                            >
+                              Locked
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 5. Teams (2-12) */}
+                        <div className={`rounded-2xl border p-3.5 ${tileCls}`}>
+                          <p
+                            className={`text-[10px] font-extrabold tracking-[0.1em] uppercase ${eyebrowCls}`}
+                          >
+                            Teams (2–12)
+                          </p>
+                          <div className="mt-2.5 flex items-center gap-1.5">
+                            <div className={`grid flex-1 grid-cols-4 gap-0.5 rounded-full p-1 ${trackCls}`}>
+                              <button
+                                type="button"
+                                onClick={() => updateSettings({ teamMode: false })}
+                                className={`rounded-full py-1.5 text-[11px] font-bold transition-all ${
+                                  !view.settings.teamMode ? segActiveCls : segIdleCls
+                                }`}
+                              >
+                                Solo
+                              </button>
+                              {([2, 3, 4] as const).map(n => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  onClick={() => updateSettings({ teamMode: true, teamCount: n })}
+                                  className={`rounded-full py-1.5 text-[11px] font-bold tabular-nums transition-all ${
+                                    view.settings.teamMode && (view.settings.teamCount ?? 2) === n
+                                      ? segActiveCls
+                                      : segIdleCls
+                                  }`}
+                                >
+                                  {n}T
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="number"
+                              min={2}
+                              max={12}
+                              aria-label="Custom team count"
+                              value={view.settings.teamCount ?? 2}
+                              onChange={e => {
+                                const n = parseInt(e.target.value, 10)
+                                if (!Number.isNaN(n)) {
+                                  updateSettings({
+                                    teamMode: true,
+                                    teamCount: Math.max(2, Math.min(12, n)),
+                                  })
+                                }
+                              }}
+                              className={`w-12 rounded-full border py-1.5 text-center text-[11px] font-bold tabular-nums focus:border-[#3B66F5] focus:outline-none ${
+                                theme.isDark
+                                  ? 'border-white/15 bg-white/10 text-white'
+                                  : 'border-[#D0D5DD] bg-white text-[#101828]'
+                              }`}
+                            />
+                          </div>
+                        </div>
+
+                        {/* 6. Questions Count */}
+                        <div className={`rounded-2xl border p-3.5 ${tileCls}`}>
+                          <p
+                            className={`text-[10px] font-extrabold tracking-[0.1em] uppercase ${eyebrowCls}`}
+                          >
+                            Questions ({view.total} ready)
+                          </p>
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                            <div className={`flex flex-1 items-center gap-0.5 rounded-full p-1 ${trackCls}`}>
+                              {([5, 10, 15, 20] as const).map(n => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  disabled={lobbyUpdatingQ}
+                                  onClick={() => void handleLobbyUpdateQuestions(n)}
+                                  className={`flex-1 rounded-full py-1.5 text-[11px] font-bold tabular-nums transition-all disabled:opacity-50 ${
+                                    view.total === n ? segActiveCls : segIdleCls
+                                  }`}
+                                >
+                                  {n}
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              aria-label="Custom question count"
+                              value={lobbyCountDraft}
+                              onChange={e =>
+                                setLobbyCountDraft(e.target.value.replace(/\D/g, '').slice(0, 2))
+                              }
+                              placeholder="1–50"
+                              className={`w-12 rounded-full border py-1.5 text-center text-[11px] font-bold tabular-nums focus:border-[#3B66F5] focus:outline-none ${
+                                theme.isDark
+                                  ? 'border-white/15 bg-white/10 text-white'
+                                  : 'border-[#D0D5DD] bg-white text-[#101828]'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              disabled={lobbyUpdatingQ || !lobbyCountDraft}
+                              onClick={() => {
+                                const n = parseInt(lobbyCountDraft, 10)
+                                if (Number.isFinite(n) && n >= 1) {
+                                  void handleLobbyUpdateQuestions(n)
+                                }
+                              }}
+                              className="rounded-full bg-[#3B66F5] px-3 py-1.5 text-[11px] font-extrabold text-white transition-colors hover:bg-[#2E55DC] disabled:opacity-45"
+                            >
+                              {lobbyUpdatingQ ? '…' : 'Set'}
+                            </button>
+                          </div>
                         </div>
                       </div>
 
-                      <div>
-                        <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">
-                          Match Format (Max {view.settings.maxPlayers ?? 200})
-                        </p>
-                        <div className="mt-2 grid grid-cols-5 gap-1">
+                      {/* Match Format Bar */}
+                      <div
+                        className={`mt-4 flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5 ${tileCls}`}
+                      >
+                        <div>
+                          <p
+                            className={`text-[10px] font-extrabold tracking-[0.1em] uppercase ${eyebrowCls}`}
+                          >
+                            Match Format
+                          </p>
+                          <p
+                            className={`text-xs font-bold tabular-nums ${
+                              theme.isDark ? 'text-[#E2E8F0]' : 'text-[#475467]'
+                            }`}
+                          >
+                            Max {view.settings.maxPlayers ?? 200} players
+                          </p>
+                        </div>
+
+                        <div
+                          className={`grid w-full grid-cols-5 gap-1 rounded-full p-1 sm:w-auto sm:min-w-[320px] ${trackCls}`}
+                        >
                           {([
                             { label: 'Open', maxPlayers: 200, teamMode: false, teamCount: 2 },
                             { label: '1v1', maxPlayers: 2, teamMode: false, teamCount: 2 },
@@ -2318,10 +2447,10 @@ function PlayRoomInner() {
                                     teamCount: fmt.teamCount,
                                   })
                                 }
-                                className={`rounded-lg border py-1.5 text-[11px] font-bold ${
+                                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
                                   active
-                                    ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
-                                    : 'border-[#D0D5DD] bg-[#FAF9F6] text-[#101828]'
+                                    ? 'bg-[#3B66F5] text-white shadow-sm'
+                                    : segIdleCls
                                 }`}
                               >
                                 {fmt.label}
@@ -2330,9 +2459,9 @@ function PlayRoomInner() {
                           })}
                         </div>
                       </div>
-                    </div>
-                  </section>
-                )}
+                    </section>
+                  )
+                })()}
 
                 {/* Lobby Chat (open only in waiting room & after game) */}
                 {!isFullscreen && (
