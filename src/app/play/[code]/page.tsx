@@ -2873,47 +2873,63 @@ function PlayRoomInner() {
                         )
                       })()
                     )
-                  ) : (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      {view.question.options.map((opt, i) => {
-                        const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
-                        const isPicked = picked === i
-                        return (
-                          <button
-                            key={opt}
-                            type="button"
-                            disabled={!session.id || picked !== null}
-                            onClick={() => handleAnswer(i)}
-                            className={`flex w-full items-center justify-between gap-3 rounded-xl px-4 text-left transition-all hover:-translate-y-0.5 disabled:cursor-default disabled:hover:translate-y-0 ${
-                              isFullscreen ? 'py-3.5' : 'py-4 sm:py-5'
-                            } ${
-                              isPicked
-                                ? 'text-white shadow-md'
-                                : theme.isDark
-                                  ? 'bg-[#181F3A] text-[#F8FAFC] hover:bg-[#222C50]'
-                                  : 'bg-[#F7F7F5] text-[#101828] hover:bg-[#EFEFEA]'
-                            }`}
-                            style={isPicked ? { backgroundColor: st.hex } : undefined}
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <span
-                                className="h-3.5 w-3.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: isPicked ? '#FFFFFF' : st.hex }}
-                              />
-                              <span className="truncate text-sm font-bold sm:text-base">
-                                <ArabicAwareText text={opt} />
-                              </span>
-                            </div>
-                            {isPicked && (
-                              <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase">
-                                Locked
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
+                  ) : (() => {
+                    const hasLongOption = view.question.options.some(o => o.length > 22)
+                    const useWideGrid = hasLongOption || view.question.options.length < 4
+                    return (
+                      <div
+                        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+                          useWideGrid ? '' : 'lg:grid-cols-4'
+                        }`}
+                      >
+                        {view.question.options.map((opt, i) => {
+                          const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
+                          const isPicked = picked === i
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              disabled={!session.id || picked !== null}
+                              onClick={() => handleAnswer(i)}
+                              className={`flex w-full justify-between gap-3 rounded-xl px-4 text-left transition-all hover:-translate-y-0.5 disabled:cursor-default disabled:hover:translate-y-0 ${
+                                hasLongOption ? 'items-start' : 'items-center'
+                              } ${
+                                isFullscreen ? 'py-3.5' : 'py-4 sm:py-5'
+                              } ${
+                                isPicked
+                                  ? 'text-white shadow-md'
+                                  : theme.isDark
+                                    ? 'bg-[#181F3A] text-[#F8FAFC] hover:bg-[#222C50]'
+                                    : 'bg-[#F7F7F5] text-[#101828] hover:bg-[#EFEFEA]'
+                              }`}
+                              style={isPicked ? { backgroundColor: st.hex } : undefined}
+                            >
+                              <div
+                                className={`flex min-w-0 gap-3 ${
+                                  hasLongOption ? 'items-start' : 'items-center'
+                                }`}
+                              >
+                                <span
+                                  className={`h-3.5 w-3.5 shrink-0 rounded-full ${
+                                    hasLongOption ? 'mt-1.5' : ''
+                                  }`}
+                                  style={{ backgroundColor: isPicked ? '#FFFFFF' : st.hex }}
+                                />
+                                <span className="break-words whitespace-normal text-sm leading-snug font-bold sm:text-base">
+                                  <ArabicAwareText text={opt} />
+                                </span>
+                              </div>
+                              {isPicked && (
+                                <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase">
+                                  Locked
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })()}
                 </section>
               )
             })()}
@@ -2973,7 +2989,7 @@ function PlayRoomInner() {
                       return (
                         <>
                           <div
-                            className={`grid items-end gap-4 px-2 sm:gap-10 sm:px-6 ${colsClass} ${
+                            className={`grid items-end gap-2.5 px-2 sm:gap-8 sm:px-6 ${colsClass} ${
                               isFullscreen ? 'h-48 sm:h-60' : 'h-56 sm:h-64'
                             }`}
                           >
@@ -3028,7 +3044,7 @@ function PlayRoomInner() {
                             }}
                           />
 
-                          <div className={`mt-3 grid gap-4 px-2 text-center sm:gap-10 sm:px-6 ${colsClass}`}>
+                          <div className={`mt-3 grid gap-2.5 px-2 text-center sm:gap-8 sm:px-6 ${colsClass}`}>
                             {labels.map((opt, i) => {
                               const count = view.question?.counts?.[i] ?? 0
                               const pct =
@@ -3039,13 +3055,13 @@ function PlayRoomInner() {
                               return (
                                 <div key={opt} className="min-w-0">
                                   <p
-                                    className={`truncate text-xs font-bold sm:text-sm ${
+                                    className={`break-words whitespace-normal text-xs leading-snug font-bold sm:text-sm ${
                                       isCorrect ? 'text-[#00A88F]' : 'opacity-50'
                                     }`}
                                   >
                                     <ArabicAwareText text={opt} />
                                   </p>
-                                  <p className="text-[11px] font-semibold opacity-55 tabular-nums">
+                                  <p className="mt-0.5 text-[11px] font-semibold opacity-55 tabular-nums">
                                     {pct}%
                                   </p>
                                 </div>
@@ -3062,9 +3078,11 @@ function PlayRoomInner() {
                       Correct Answer
                     </p>
                     <p className="mt-1 text-3xl font-extrabold sm:text-4xl">
-                      {view.question.answer !== null
-                        ? view.question.options[view.question.answer]
-                        : ''}
+                      {view.question.answer !== null ? (
+                        <ArabicAwareText text={view.question.options[view.question.answer]} />
+                      ) : (
+                        ''
+                      )}
                     </p>
                   </div>
                 )}
