@@ -428,7 +428,10 @@ export async function recordGameFinished(code: string): Promise<void> {
   }
 }
 
-export async function recordRoomClosed(code: string): Promise<void> {
+export async function recordRoomClosed(
+  code: string,
+  opts?: { endedByAdmin?: boolean }
+): Promise<void> {
   try {
     const r = getStore()
     const existing = (await r.get<RecentSessionEntry[]>(KEYS.recentSessions)) ?? []
@@ -442,6 +445,14 @@ export async function recordRoomClosed(code: string): Promise<void> {
         return s
       })
       if (changed) await r.set(KEYS.recentSessions, next)
+    }
+
+    if (opts?.endedByAdmin) {
+      await appendEvent({
+        type: 'game_finished',
+        label: `Room ${code} ended by admin`,
+        detail: 'Closed from admin panel',
+      })
     }
   } catch {
     // Non-blocking telemetry

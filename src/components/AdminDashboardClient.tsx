@@ -102,6 +102,12 @@ export function AdminDashboardClient() {
   const [copiedPitch, setCopiedPitch] = useState(false)
   const [hideSourceBanner, setHideSourceBanner] = useState(false)
   const [showShareCard, setShowShareCard] = useState(false)
+  const [sessionToEnd, setSessionToEnd] = useState<{
+    code: string
+    title: string
+    playersJoined: number
+  } | null>(null)
+  const [endingSession, setEndingSession] = useState(false)
 
   const fetchStats = useCallback(
     async (targetRange?: AdminDateRange) => {
@@ -193,6 +199,52 @@ export function AdminDashboardClient() {
     setAuthenticated(false)
     setData(null)
   }
+
+  const handleConfirmEndSession = async () => {
+    if (!sessionToEnd || endingSession) return
+    setEndingSession(true)
+    setError('')
+    try {
+      const res = await fetch('/api/admin/sessions/end', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: sessionToEnd.code }),
+      })
+      if (res.status === 401) {
+        setSessionToEnd(null)
+        setAuthenticated(false)
+        setData(null)
+        return
+      }
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}))
+        setError(json.error ?? 'Could not end session.')
+        setSessionToEnd(null)
+        return
+      }
+      setSessionToEnd(null)
+      await fetchStats()
+    } catch {
+      setError('Network error while ending session.')
+      setSessionToEnd(null)
+    } finally {
+      setEndingSession(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!sessionToEnd || typeof document === 'undefined') return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !endingSession) setSessionToEnd(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [sessionToEnd, endingSession])
 
   const handleCopyPitch = async () => {
     if (!data) return
@@ -1180,20 +1232,37 @@ export function AdminDashboardClient() {
                         {formatRelative(s.createdAt)}
                       </td>
                       <td className="py-3.5 text-right">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-[0.05em] uppercase ${
-                            s.status === 'live'
-                              ? 'bg-[#D1FAE5] text-[#047857]'
-                              : s.status === 'completed'
-                                ? 'bg-[#EEF4FF] text-[#3B66F5]'
-                                : 'bg-[#F4F1EA] text-[#667085]'
-                          }`}
-                        >
-                          {s.status === 'live' && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-[#00A88F]" />
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-[0.05em] uppercase ${
+                              s.status === 'live'
+                                ? 'bg-[#D1FAE5] text-[#047857]'
+                                : s.status === 'completed'
+                                  ? 'bg-[#EEF4FF] text-[#3B66F5]'
+                                  : 'bg-[#F4F1EA] text-[#667085]'
+                            }`}
+                          >
+                            {s.status === 'live' && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#00A88F]" />
+                            )}
+                            {s.status}
+                          </span>
+                          {s.status === 'live' && !pitchView && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSessionToEnd({
+                                  code: s.code,
+                                  title: s.title,
+                                  playersJoined: s.playersJoined,
+                                })
+                              }
+                              className="rounded-full border border-[#E85D75]/40 bg-[#FFF1F1] px-2.5 py-0.5 text-[10px] font-extrabold text-[#B42318] transition-colors hover:border-[#E85D75] hover:bg-[#E85D75] hover:text-white"
+                            >
+                              End
+                            </button>
                           )}
-                          {s.status}
-                        </span>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -1276,6 +1345,65 @@ export function AdminDashboardClient() {
           data={data}
           range={range}
         />
+      )}
+
+      {/* Admin End Session Confirmation Modal */}
+      {sessionToEnd && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-end-session-title"
+          onClick={e => {
+            if (e.target === e.currentTarget && !endingSession) setSessionToEnd(null)
+          }}
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[#E4E7EC] bg-white p-6 shadow-[0_28px_70px_-28px_rgba(16,24,40,0.4)] sm:p-7">
+            <div className="flex items-center gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF1F1] text-[#B42318]">
+                <FlatIcon className="h-5 w-5">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v4" />
+                  <path d="M12 16h.01" />
+                </FlatIcon>
+              </span>
+              <h2
+                id="admin-end-session-title"
+                className="text-xl font-extrabold tracking-[-0.025em] text-[#101828]"
+              >
+                Are you sure?
+              </h2>
+            </div>
+
+            <p className="mt-3 text-sm leading-relaxed text-[#475467]">
+              Ending session{' '}
+              <span className="font-mono font-extrabold text-[#3B66F5]">
+                {formatCode(sessionToEnd.code)}
+              </span>{' '}
+              (<span className="font-bold text-[#101828]">{sessionToEnd.title}</span>) will
+              immediately close the room for the host and all connected players.
+            </p>
+
+            <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={endingSession}
+                onClick={() => setSessionToEnd(null)}
+                className="rounded-full border border-[#E4E7EC] bg-white px-5 py-2.5 text-sm font-bold text-[#101828] transition-colors hover:border-[#3B66F5] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={endingSession}
+                onClick={() => void handleConfirmEndSession()}
+                className="btn-slide rounded-full bg-[#E85D75] px-5 py-2.5 text-sm font-extrabold text-white transition-colors hover:bg-[#D92D20] disabled:opacity-60"
+              >
+                {endingSession ? 'Ending…' : 'End Session'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
