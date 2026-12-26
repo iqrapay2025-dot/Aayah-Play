@@ -378,218 +378,274 @@ export function MentimeterWinners({
 
   return (
     <div className={fullscreen ? 'flex h-full min-h-0 flex-col gap-3' : 'space-y-6'}>
-      {/* Mentimeter Dramatic 3-Beat Winner Reveal */}
+      {/* Authentic Mentimeter Architectural Rising Podium */}
       <section
-        className={`relative flex flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#101828] px-4 text-center sm:px-10 ${
-          fullscreen ? 'min-h-0 flex-1 py-5 sm:py-6' : 'pt-10 pb-10 sm:pt-12 sm:pb-12'
+        className={`relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border px-4 text-center sm:px-10 ${
+          theme.isDark
+            ? 'border-white/12 bg-[#11162B] text-[#F8FAFC]'
+            : 'border-[#E5E7EB] bg-white text-[#101828]'
+        } ${
+          fullscreen ? 'min-h-0 flex-1 pt-6 pb-0' : 'pt-10 pb-0 sm:pt-12'
         }`}
       >
         {beat >= 3 && <ConfettiBurst />}
 
-        <div className="relative z-10 flex w-full max-w-3xl flex-col items-center">
-          <span className="rounded-full bg-white/12 px-4 py-1 text-[11px] font-bold tracking-wider text-white uppercase">
-            Final Results · {totalQuestions} Questions
-          </span>
+        <div className="relative z-10 flex w-full max-w-3xl flex-1 flex-col items-center justify-between">
+          <div className="flex flex-col items-center">
+            <span
+              className={`text-[11px] font-bold tracking-[0.16em] uppercase ${
+                theme.isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
+              }`}
+            >
+              Final Results · {totalQuestions} Questions
+            </span>
 
-          <h1
-            className={`mt-2.5 font-extrabold tracking-[-0.04em] text-white transition-all duration-500 ${
-              fullscreen ? 'text-2xl sm:text-4xl' : 'text-3xl sm:text-5xl'
-            }`}
-          >
-            {beat >= 3 && winner
-              ? `The winner is ${winner.name}!`
-              : beat >= 2
-                ? 'And the winner is…'
-                : 'Final Standings'}
-          </h1>
+            <h1
+              className={`mt-2 font-extrabold tracking-[-0.03em] transition-all duration-500 ${
+                fullscreen ? 'text-2xl sm:text-4xl' : 'text-3xl sm:text-5xl'
+              }`}
+            >
+              {beat >= 3 && winner ? (
+                <>
+                  The winner is{' '}
+                  <span className="text-[#3B66F5]">{winner.name}</span>
+                </>
+              ) : beat >= 2 ? (
+                'And the winner is…'
+              ) : (
+                'Final Standings'
+              )}
+            </h1>
 
-          {myEntry && (
-            <p className="mt-2 rounded-full bg-white/12 px-4 py-1 text-xs font-semibold text-[#DBEAFE] sm:text-sm">
-              You finished #{myRank} · {myEntry.score.toLocaleString()} pts
-              {myEntry.correctCount != null
-                ? ` · ${myEntry.correctCount}/${totalQuestions} correct`
-                : ''}
-            </p>
-          )}
+            {myEntry && (
+              <p
+                className={`mt-2.5 rounded-full px-4 py-1 text-xs font-semibold tabular-nums sm:text-sm ${
+                  theme.isDark
+                    ? 'bg-white/10 text-[#CBD5E1]'
+                    : 'bg-[#F1F2F6] text-[#475467]'
+                }`}
+              >
+                You finished #{myRank} · {myEntry.score.toLocaleString()} pts
+                {myEntry.correctCount != null
+                  ? ` · ${myEntry.correctCount}/${totalQuestions} correct`
+                  : ''}
+              </p>
+            )}
 
-          {/* Staggered 3-Place Podium */}
+            {/* Compact Winner Action Strip */}
+            <div className={`flex flex-wrap justify-center gap-2 ${fullscreen ? 'mt-3.5' : 'mt-6'}`}>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={onPlayAgain}
+                  disabled={busy}
+                  className="btn-slide rounded-full bg-[#00A88F] px-5 py-2 text-xs font-extrabold text-white hover:bg-[#008F7A] disabled:opacity-60 sm:text-sm"
+                >
+                  {busy ? 'Resetting…' : 'Play Again'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setModalTab(isHost ? 'summary' : 'recap')
+                  setModalOpen(true)
+                }}
+                className={`btn-slide rounded-full border px-4 py-2 text-xs font-bold sm:text-sm ${
+                  theme.isDark
+                    ? 'border-white/20 bg-white/8 text-white hover:bg-white/15'
+                    : 'border-[#E5E7EB] bg-[#F7F7F5] text-[#101828] hover:border-[#3B66F5]'
+                }`}
+              >
+                {isHost ? 'Results & CSV' : 'My Recap'}
+              </button>
+              {(myEntry || winner) && (
+                <>
+                  <button
+                    type="button"
+                    disabled={cardBusy}
+                    onClick={() => void shareResultCard(false)}
+                    className="btn-slide rounded-full bg-[#F4A62A] px-4 py-2 text-xs font-extrabold text-[#101828] hover:bg-[#E09612] disabled:opacity-60 sm:text-sm"
+                  >
+                    {cardStatus || (cardBusy ? 'Creating…' : 'Share Card')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cardBusy}
+                    onClick={() => void shareResultCard(true)}
+                    className={`btn-slide rounded-full border px-4 py-2 text-xs font-bold disabled:opacity-60 sm:text-sm ${
+                      theme.isDark
+                        ? 'border-white/20 bg-transparent text-white/90 hover:bg-white/10'
+                        : 'border-[#E5E7EB] bg-white text-[#475467] hover:border-[#101828]'
+                    }`}
+                  >
+                    Download
+                  </button>
+                </>
+              )}
+              {!isHost && myEntry && (
+                <button
+                  type="button"
+                  onClick={shareMyScore}
+                  className="btn-slide rounded-full bg-[#3B66F5] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#2E55DC] sm:text-sm"
+                >
+                  {scoreShared ? 'Copied!' : 'Copy Score'}
+                </button>
+              )}
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={onHostNew}
+                  disabled={busy}
+                  className={`btn-slide rounded-full border px-4 py-2 text-xs font-bold disabled:opacity-60 sm:text-sm ${
+                    theme.isDark
+                      ? 'border-white/20 bg-transparent text-white/90 hover:bg-white/10'
+                      : 'border-[#E5E7EB] bg-white text-[#475467] hover:border-[#101828]'
+                  }`}
+                >
+                  New Room
+                </button>
+              )}
+              <Link
+                href="/"
+                className={`btn-slide rounded-full border px-4 py-2 text-xs font-bold sm:text-sm ${
+                  theme.isDark
+                    ? 'border-white/15 text-white/75 hover:bg-white/10'
+                    : 'border-[#E5E7EB] text-[#667085] hover:text-[#101828]'
+                }`}
+              >
+                Home
+              </Link>
+            </div>
+          </div>
+
+          {/* Architectural Rising 3-Step Podium */}
           {board.length > 0 && (
             <div
-              className={`grid w-full max-w-2xl grid-cols-3 items-end gap-2 sm:gap-4 ${
-                fullscreen ? 'mt-5' : 'mt-8'
+              className={`mt-auto grid w-full max-w-2xl grid-cols-3 items-end gap-2.5 px-1 sm:gap-6 ${
+                fullscreen ? 'pt-6' : 'pt-10'
               }`}
             >
               {/* 2nd Place */}
-              <div
-                className={`min-w-0 transition-all duration-500 ease-out ${
-                  beat >= 2 ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'
-                }`}
-              >
+              <div className="menti-col-rise-2 flex min-w-0 flex-col items-center">
                 {second ? (
-                  <div
-                    className={`rounded-t-2xl bg-[#196CFF] px-2 text-white sm:px-4 ${
-                      fullscreen ? 'pt-3 pb-4' : 'pt-4 pb-6 sm:pb-8'
-                    }`}
-                  >
+                  <>
                     <PlayerAvatar
                       avatarId={second.avatar}
-                      size="md"
-                      className="mx-auto ring-2 ring-white"
+                      size={fullscreen ? 'md' : 'lg'}
+                      className={theme.isDark ? 'ring-2 ring-[#11162B]' : 'ring-2 ring-white'}
                     />
-                    <p className="mt-1.5 text-xs font-extrabold sm:text-sm">2nd</p>
-                    <p className="mt-0.5 truncate text-xs font-bold sm:text-base">
+                    <p className="mt-2 max-w-full truncate text-xs font-bold sm:text-base">
                       {second.name}
                     </p>
-                    <p className="text-[11px] font-semibold text-[#DBEAFE] tabular-nums sm:text-sm">
+                    <p
+                      className={`mb-2.5 text-[11px] font-semibold tabular-nums sm:text-xs ${
+                        theme.isDark ? 'text-[#CBD5E1]' : 'text-[#5B6472]'
+                      }`}
+                    >
                       {second.score.toLocaleString()} pts
                     </p>
-                  </div>
+                    <div
+                      className={`flex w-full flex-col items-center justify-start rounded-t-xl pt-3.5 ${
+                        theme.isDark
+                          ? 'bg-[#242E52] text-[#F8FAFC]'
+                          : 'bg-[#E8EAF0] text-[#101828]'
+                      } ${fullscreen ? 'h-24 sm:h-32' : 'h-28 sm:h-36'}`}
+                    >
+                      <span className="text-3xl font-extrabold sm:text-4xl">2</span>
+                      {second.correctCount != null && totalQuestions > 0 && (
+                        <span className="mt-1 text-[11px] font-semibold opacity-70 tabular-nums">
+                          {Math.round((second.correctCount / totalQuestions) * 100)}%
+                        </span>
+                      )}
+                    </div>
+                  </>
                 ) : (
                   <div />
                 )}
               </div>
 
               {/* 1st Place Winner */}
-              <div
-                className={`min-w-0 transition-all duration-500 ease-out ${
-                  beat >= 3
-                    ? 'scale-100 translate-y-0 opacity-100'
-                    : 'scale-95 translate-y-10 opacity-0'
-                }`}
-              >
+              <div className="menti-col-rise-1 flex min-w-0 flex-col items-center">
                 {winner && (
-                  <div
-                    className={`relative rounded-t-2xl bg-[#F5A623] px-2 text-[#101828] sm:px-4 ${
-                      fullscreen ? 'pt-4 pb-7' : 'pt-6 pb-9 sm:pb-12'
-                    }`}
-                  >
-                    <span className="animate-crown absolute -top-5 left-1/2 -translate-x-1/2 text-[#F5A623]">
+                  <>
+                    <span className="menti-crown-drop mb-1 text-[#F4A62A]" aria-hidden="true">
                       <FlatCrownIcon className="h-7 w-7" />
                     </span>
                     <PlayerAvatar
                       avatarId={winner.avatar}
-                      size={fullscreen ? 'md' : 'lg'}
-                      className="mx-auto ring-2 ring-white"
+                      size={fullscreen ? 'lg' : 'xl'}
+                      className="shadow-lg ring-4 ring-[#F4A62A]"
                     />
-                    <p className="mt-1.5 text-xs font-extrabold uppercase sm:text-sm">
-                      Winner
-                    </p>
-                    <p className="mt-0.5 truncate text-sm font-extrabold sm:text-lg">
+                    <p className="mt-2 max-w-full truncate text-sm font-extrabold sm:text-lg">
                       {winner.name}
                     </p>
-                    <p className="text-xs font-bold tabular-nums sm:text-base">
+                    <p className="mb-2.5 text-xs font-extrabold text-[#D97706] tabular-nums sm:text-sm">
                       {winner.score.toLocaleString()} pts
                     </p>
-                    {(winner.bestStreak ?? 0) >= 2 && (
-                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#101828] px-2 py-0.5 text-[10px] font-bold text-[#F5A623]">
-                        <FlatFastIcon className="h-2.5 w-2.5" />
-                        {winner.bestStreak} streak
-                      </span>
-                    )}
-                  </div>
+                    <div
+                      className={`flex w-full flex-col items-center justify-start rounded-t-xl pt-4 ${
+                        theme.isDark
+                          ? 'bg-[#4F6DF5] text-white'
+                          : 'bg-[#101828] text-white'
+                      } ${fullscreen ? 'h-32 sm:h-44' : 'h-40 sm:h-52'}`}
+                    >
+                      <span className="text-4xl font-extrabold sm:text-5xl">1</span>
+                      {winner.correctCount != null && totalQuestions > 0 && (
+                        <span className="mt-1 text-xs font-semibold opacity-75 tabular-nums">
+                          {Math.round((winner.correctCount / totalQuestions) * 100)}% accuracy
+                        </span>
+                      )}
+                      {(winner.bestStreak ?? 0) >= 2 && (
+                        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-[#FCD34D]">
+                          <FlatFastIcon className="h-2.5 w-2.5" />
+                          {winner.bestStreak} streak
+                        </span>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
 
               {/* 3rd Place */}
-              <div
-                className={`min-w-0 transition-all duration-500 ease-out ${
-                  beat >= 1 ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'
-                }`}
-              >
+              <div className="menti-col-rise-3 flex min-w-0 flex-col items-center">
                 {third ? (
-                  <div
-                    className={`rounded-t-2xl bg-[#FF5A5F] px-2 text-white sm:px-4 ${
-                      fullscreen ? 'pt-2.5 pb-3' : 'pt-3 pb-4 sm:pb-6'
-                    }`}
-                  >
+                  <>
                     <PlayerAvatar
                       avatarId={third.avatar}
                       size="md"
-                      className="mx-auto ring-2 ring-white"
+                      className={theme.isDark ? 'ring-2 ring-[#11162B]' : 'ring-2 ring-white'}
                     />
-                    <p className="mt-1.5 text-xs font-extrabold sm:text-sm">3rd</p>
-                    <p className="mt-0.5 truncate text-xs font-bold sm:text-base">
+                    <p className="mt-2 max-w-full truncate text-xs font-bold sm:text-base">
                       {third.name}
                     </p>
-                    <p className="text-[11px] font-semibold text-[#FFE4DE] tabular-nums sm:text-sm">
+                    <p
+                      className={`mb-2.5 text-[11px] font-semibold tabular-nums sm:text-xs ${
+                        theme.isDark ? 'text-[#CBD5E1]' : 'text-[#5B6472]'
+                      }`}
+                    >
                       {third.score.toLocaleString()} pts
                     </p>
-                  </div>
+                    <div
+                      className={`flex w-full flex-col items-center justify-start rounded-t-xl pt-3 ${
+                        theme.isDark
+                          ? 'bg-[#1C2544] text-[#E2E8F0]'
+                          : 'bg-[#F2EFE9] text-[#101828]'
+                      } ${fullscreen ? 'h-20 sm:h-24' : 'h-20 sm:h-28'}`}
+                    >
+                      <span className="text-2xl font-extrabold sm:text-3xl">3</span>
+                      {third.correctCount != null && totalQuestions > 0 && (
+                        <span className="mt-1 text-[11px] font-semibold opacity-70 tabular-nums">
+                          {Math.round((third.correctCount / totalQuestions) * 100)}%
+                        </span>
+                      )}
+                    </div>
+                  </>
                 ) : (
                   <div />
                 )}
               </div>
             </div>
           )}
-
-          {/* Compact Winner Action Strip */}
-          <div className={`flex flex-wrap justify-center gap-2 ${fullscreen ? 'mt-4' : 'mt-7'}`}>
-            {isHost && (
-              <button
-                type="button"
-                onClick={onPlayAgain}
-                disabled={busy}
-                className="btn-slide rounded-xl bg-[#0F9D7A] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D8A6B] disabled:opacity-60 sm:text-sm"
-              >
-                {busy ? 'Resetting…' : 'Play Again (Same Room)'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setModalTab(isHost ? 'summary' : 'recap')
-                setModalOpen(true)
-              }}
-              className="btn-slide rounded-xl bg-white px-5 py-2.5 text-xs font-extrabold text-[#101828] hover:bg-[#EEF4FF] sm:text-sm"
-            >
-              {isHost ? 'Results & CSV Export' : 'My Recap & Missed Verses'}
-            </button>
-            {(myEntry || winner) && (
-              <>
-                <button
-                  type="button"
-                  disabled={cardBusy}
-                  onClick={() => void shareResultCard(false)}
-                  className="btn-slide rounded-xl bg-[#F5A623] px-5 py-2.5 text-xs font-extrabold text-[#101828] hover:bg-[#E09612] disabled:opacity-60 sm:text-sm"
-                >
-                  {cardStatus || (cardBusy ? 'Creating…' : 'Share Result Card')}
-                </button>
-                <button
-                  type="button"
-                  disabled={cardBusy}
-                  onClick={() => void shareResultCard(true)}
-                  className="btn-slide rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-60 sm:text-sm"
-                >
-                  Download Card
-                </button>
-              </>
-            )}
-            {!isHost && myEntry && (
-              <button
-                type="button"
-                onClick={shareMyScore}
-                className="btn-slide rounded-xl bg-[#0F9D7A] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#0D8A6B] sm:text-sm"
-              >
-                {scoreShared ? 'Score Copied!' : 'Copy Score'}
-              </button>
-            )}
-            {isHost && (
-              <button
-                type="button"
-                onClick={onHostNew}
-                disabled={busy}
-                className="btn-slide rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-60 sm:text-sm"
-              >
-                New Room
-              </button>
-            )}
-            <Link
-              href="/"
-              className="btn-slide rounded-xl border border-white/25 bg-transparent px-4 py-2.5 text-xs font-bold text-white/90 hover:bg-white/10 sm:text-sm"
-            >
-              Home
-            </Link>
-          </div>
         </div>
       </section>
 

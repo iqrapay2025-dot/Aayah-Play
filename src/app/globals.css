@@ -336,6 +336,86 @@ body {
   animation: crown-bob 2.6s ease-in-out infinite;
 }
 
+/* Authentic Mentimeter Presentation Motion */
+@keyframes menti-dance-a {
+  0%, 100% { transform: translateY(0px) rotate(-2deg) scale(1); }
+  25% { transform: translateY(-7px) rotate(1.5deg) scale(1.02); }
+  50% { transform: translateY(0px) rotate(2deg) scale(0.99); }
+  75% { transform: translateY(-10px) rotate(-1deg) scale(1.03); }
+}
+
+@keyframes menti-dance-b {
+  0%, 100% { transform: translateY(0px) rotate(1.5deg) scale(1); }
+  35% { transform: translateY(-11px) rotate(-2deg) scale(1.03); }
+  65% { transform: translateY(-2px) rotate(1deg) scale(0.985); }
+}
+
+@keyframes menti-spring-pop {
+  0% { opacity: 0; transform: scale(0.25) translateY(28px); }
+  58% { opacity: 1; transform: scale(1.14) translateY(-6px); }
+  80% { transform: scale(0.94) translateY(2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes menti-count-morph {
+  0% { opacity: 0; transform: scale(0.55); }
+  30% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes menti-badge-pop {
+  0% { opacity: 0; transform: scale(0.3) translateY(8px); }
+  65% { opacity: 1; transform: scale(1.15) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes menti-crown-drop {
+  0% { opacity: 0; transform: translateY(-26px) rotate(-12deg) scale(0.6); }
+  65% { opacity: 1; transform: translateY(3px) rotate(4deg) scale(1.06); }
+  100% { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+}
+
+@keyframes menti-col-rise {
+  from { transform: translateY(115%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.menti-dance-a {
+  animation: menti-dance-a var(--dance-dur, 3.8s) cubic-bezier(0.45, 0.05, 0.55, 0.95) var(--dance-delay, 0s) infinite;
+}
+
+.menti-dance-b {
+  animation: menti-dance-b var(--dance-dur, 4.4s) cubic-bezier(0.45, 0.05, 0.55, 0.95) var(--dance-delay, 0s) infinite;
+}
+
+.menti-spring-pop {
+  animation: menti-spring-pop 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.menti-count-morph {
+  animation: menti-count-morph 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.menti-badge-pop {
+  animation: menti-badge-pop 420ms 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.menti-crown-drop {
+  animation: menti-crown-drop 550ms 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.menti-col-rise-1 {
+  animation: menti-col-rise 700ms 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.menti-col-rise-2 {
+  animation: menti-col-rise 650ms 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.menti-col-rise-3 {
+  animation: menti-col-rise 600ms 60ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage-enter,
   .stage-exit-left,
@@ -346,7 +426,16 @@ body {
   .dance-hop,
   .dance-sway,
   .dance-orbit,
-  .dance-bounce {
+  .dance-bounce,
+  .menti-dance-a,
+  .menti-dance-b,
+  .menti-spring-pop,
+  .menti-count-morph,
+  .menti-badge-pop,
+  .menti-crown-drop,
+  .menti-col-rise-1,
+  .menti-col-rise-2,
+  .menti-col-rise-3 {
     animation: none !important;
   }
   .card-hover,

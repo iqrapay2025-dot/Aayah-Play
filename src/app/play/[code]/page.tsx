@@ -123,10 +123,10 @@ type GameState = {
 }
 
 const OPTION_STYLES = [
-  { letter: 'A', badge: 'bg-[#196CFF] text-white', bar: 'bg-[#196CFF]' },
-  { letter: 'B', badge: 'bg-[#FF5A5F] text-white', bar: 'bg-[#FF5A5F]' },
-  { letter: 'C', badge: 'bg-[#0F9D7A] text-white', bar: 'bg-[#0F9D7A]' },
-  { letter: 'D', badge: 'bg-[#F5A623] text-[#101828]', bar: 'bg-[#F5A623]' },
+  { letter: 'A', badge: 'bg-[#3B66F5] text-white', bar: 'bg-[#3B66F5]', hex: '#3B66F5' },
+  { letter: 'B', badge: 'bg-[#E85D75] text-white', bar: 'bg-[#E85D75]', hex: '#E85D75' },
+  { letter: 'C', badge: 'bg-[#00A88F] text-white', bar: 'bg-[#00A88F]', hex: '#00A88F' },
+  { letter: 'D', badge: 'bg-[#F4A62A] text-[#101828]', bar: 'bg-[#F4A62A]', hex: '#F4A62A' },
 ]
 
 const LOBBY_MODES: LobbyModeOption[] = [
@@ -195,7 +195,7 @@ function getLobbyCategories(mode: GeneratorMode): { value: GeneratorCategory; la
   ]
 }
 
-const DANCE_CLASSES = ['dance-hop', 'dance-sway', 'dance-orbit', 'dance-bounce']
+const DANCE_CLASSES = ['menti-dance-a', 'menti-dance-b']
 
 function getDanceSpot(idx: number, total: number): { left: string; top: string } {
   if (total <= 1) return { left: '50%', top: '48%' }
@@ -1569,9 +1569,9 @@ function PlayRoomInner() {
             key={`${view.phase}-${view.q}`}
             className={`${stageClass} ${isFullscreen ? 'flex min-h-0 flex-1 flex-col' : ''}`}
           >
-            {/* Mentimeter Top Shareable Link & Presenter Chrome Bar */}
+            {/* Whisper-Quiet Mentimeter Top Join Strip */}
             <div
-              className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-white px-3.5 py-2 text-xs font-semibold text-[#475467] sm:px-5 ${
+              className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-full border border-[#E5E7EB] bg-white/95 px-4 py-2 text-xs font-medium text-[#5B6472] backdrop-blur-md sm:px-5 ${
                 isFullscreen ? 'shrink-0' : ''
               }`}
               style={
@@ -1584,22 +1584,23 @@ function PlayRoomInner() {
                   : undefined
               }
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <span>Join at</span>
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span>Go to</span>
                 <button
                   type="button"
                   onClick={() => copyText(shareUrl, 'link')}
-                  className="max-w-[165px] truncate font-extrabold underline-offset-2 hover:underline sm:max-w-none"
+                  className="font-semibold underline-offset-2 hover:underline"
                   style={{ color: theme.text }}
                   title="Copy shareable join link"
                 >
-                  {copied === 'link' ? 'Link copied!' : `aayahplay/join?code=${rawCode}`}
+                  {copied === 'link' ? 'Link copied!' : 'aayahplay.com'}
                 </button>
-                <span className="opacity-40">|</span>
+                <span className="hidden sm:inline">and use the code</span>
+                <span className="sm:hidden">·</span>
                 <button
                   type="button"
                   onClick={() => copyText(rawCode, 'code')}
-                  className="rounded-md bg-[#EEF4FF] px-2 py-0.5 font-extrabold tracking-wider text-[#196CFF] tabular-nums"
+                  className="rounded-full bg-[#3B66F5]/12 px-2.5 py-0.5 font-extrabold tracking-[0.06em] text-[#3B66F5] tabular-nums"
                 >
                   {copied === 'code' ? 'Copied' : formattedCode}
                 </button>
@@ -1607,7 +1608,7 @@ function PlayRoomInner() {
                   <button
                     type="button"
                     onClick={() => setShowQrModal(true)}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#FAF9F6] px-2 py-1 text-[11px] font-bold text-[#101828] hover:border-[#196CFF]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F7F7F5] px-2.5 py-0.5 text-[11px] font-bold text-[#101828] hover:border-[#3B66F5]"
                   >
                     <FlatQrIcon className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">QR</span>
@@ -1625,8 +1626,8 @@ function PlayRoomInner() {
                         title={`Theme: ${t.label}`}
                         aria-label={`Theme ${t.label}`}
                         onClick={() => updateSettings({ theme: t.id })}
-                        className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 ${
-                          theme.id === t.id ? 'border-[#196CFF] scale-110' : 'border-[#CBD5E1]'
+                        className={`h-4 w-4 rounded-full border-2 transition-transform hover:scale-110 ${
+                          theme.id === t.id ? 'border-[#3B66F5] scale-110' : 'border-[#CBD5E1]'
                         }`}
                         style={{ backgroundColor: t.swatch }}
                       />
@@ -1636,7 +1637,7 @@ function PlayRoomInner() {
                 <button
                   type="button"
                   onClick={toggleSound}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#101828] hover:border-[#196CFF]"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-bold text-[#101828] hover:border-[#3B66F5]"
                 >
                   <FlatSoundIcon muted={!soundOn} className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">{soundOn ? 'Sound' : 'Muted'}</span>
@@ -1644,45 +1645,57 @@ function PlayRoomInner() {
                 <button
                   type="button"
                   onClick={toggleFullscreen}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#101828] hover:border-[#196CFF]"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-bold text-[#101828] hover:border-[#3B66F5]"
                 >
                   <FlatFullscreenIcon active={isFullscreen} className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+                  <span className="hidden sm:inline">{isFullscreen ? 'Exit' : 'Full'}</span>
                 </button>
               </div>
             </div>
 
-            {/* PHASE 1: WAITING ROOM / LOBBY */}
+            {/* PHASE 1: OPEN MENTIMETER WAITING ROOM */}
             {view.phase === 'lobby' && (
               <div className={isFullscreen ? 'flex min-h-0 flex-1 flex-col gap-3' : 'space-y-5'}>
-                <section className="overflow-hidden rounded-2xl bg-[#101828]">
-                  <div className="flex h-1.5 w-full">
-                    <div className="flex-1 bg-[#196CFF]" />
-                    <div className="flex-1 bg-[#FF5A5F]" />
-                    <div className="flex-1 bg-[#0F9D7A]" />
-                    <div className="flex-1 bg-[#F5A623]" />
-                  </div>
-                  <div
-                    className={`flex flex-col items-center justify-between gap-4 px-5 md:flex-row md:px-8 ${
-                      isFullscreen ? 'py-4' : 'py-6 sm:py-8'
-                    }`}
-                  >
-                    <div className="text-center md:text-left">
-                      <p className="text-[11px] font-bold tracking-[0.14em] text-[#93C5FD] uppercase">
+                <section
+                  className={`flex flex-col rounded-2xl border p-5 sm:p-8 ${
+                    theme.isDark
+                      ? 'border-white/12 bg-[#11162B] text-[#F8FAFC]'
+                      : 'border-[#E5E7EB] bg-white text-[#101828]'
+                  } ${isFullscreen ? 'min-h-0 flex-1' : ''}`}
+                >
+                  {/* Editorial Left-Aligned Header + Top-Right QR Card */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold tracking-[0.14em] text-[#3B66F5] uppercase">
                         {view.title} · {view.total} Questions
                       </p>
-                      <p
-                        className={`mt-1 font-extrabold tracking-[0.06em] text-white tabular-nums ${
-                          isFullscreen ? 'text-4xl sm:text-5xl' : 'text-4xl sm:text-6xl'
+                      <h1
+                        className={`mt-1.5 font-extrabold tracking-[-0.03em] ${
+                          isFullscreen ? 'text-3xl sm:text-5xl' : 'text-3xl sm:text-5xl'
                         }`}
                       >
-                        {formattedCode}
+                        Waiting for players…
+                      </h1>
+                      <p
+                        className={`mt-2 text-xs sm:text-sm ${
+                          theme.isDark ? 'text-[#CBD5E1]' : 'text-[#5B6472]'
+                        }`}
+                      >
+                        Scan the QR code or enter{' '}
+                        <strong className="font-extrabold tracking-[0.06em] tabular-nums">
+                          {formattedCode}
+                        </strong>{' '}
+                        at aayahplay.com
                       </p>
-                      <div className="mt-2.5 flex flex-wrap justify-center gap-2 md:justify-start">
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => copyText(shareUrl, 'link')}
-                          className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-[#101828] hover:bg-[#EEF4FF]"
+                          className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                            theme.isDark
+                              ? 'border-white/15 bg-white/10 text-white hover:bg-white/15'
+                              : 'border-[#E5E7EB] bg-[#F7F7F5] text-[#101828] hover:border-[#3B66F5]'
+                          }`}
                         >
                           {copied === 'link' ? 'Copied Link!' : 'Copy Shareable Link'}
                         </button>
@@ -1691,31 +1704,257 @@ function PlayRoomInner() {
                             <button
                               type="button"
                               onClick={() => setShowRemoteModal(true)}
-                              className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                              className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                                theme.isDark
+                                  ? 'border-white/15 bg-white/5 text-white hover:bg-white/15'
+                                  : 'border-[#E5E7EB] bg-white text-[#475467] hover:border-[#101828]'
+                              }`}
                             >
-                              Host Phone Remote
+                              Phone Remote
                             </button>
                             <button
                               type="button"
                               onClick={toggleTestAudio}
-                              className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                              className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                                theme.isDark
+                                  ? 'border-white/15 bg-white/5 text-white hover:bg-white/15'
+                                  : 'border-[#E5E7EB] bg-white text-[#475467] hover:border-[#101828]'
+                              }`}
                             >
-                              {testingAudio ? 'Stop Audio Test' : 'Test Audio'}
+                              {testingAudio ? 'Stop Audio' : 'Test Audio'}
                             </button>
+                            {!session.id ? (
+                              <button
+                                type="button"
+                                onClick={() => setShowHostJoin(v => !v)}
+                                className="rounded-full border border-[#3B66F5]/40 bg-[#3B66F5]/10 px-3.5 py-1.5 text-xs font-bold text-[#3B66F5] hover:bg-[#3B66F5]/15"
+                              >
+                                {showHostJoin ? 'Cancel' : 'Join as Player'}
+                              </button>
+                            ) : (
+                              <>
+                                <span className="rounded-full bg-[#3B66F5]/12 px-3 py-1 text-xs font-bold text-[#3B66F5]">
+                                  Playing as {session.name}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleHostLeavePlayer()}
+                                  className="rounded-full border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-bold hover:border-[#E85D75] hover:text-[#E85D75]"
+                                >
+                                  Presenter Only
+                                </button>
+                              </>
+                            )}
                           </>
                         )}
                       </div>
                     </div>
 
                     {session.host && qr && (
-                      <div className="shrink-0 rounded-2xl bg-white p-2 shadow-lg">
+                      <div className="hidden shrink-0 rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-md sm:block">
                         <img
                           src={qr}
                           alt="Scan to join"
-                          className={isFullscreen ? 'h-24 w-24' : 'h-28 w-28 sm:h-32 sm:w-32'}
+                          className={isFullscreen ? 'h-24 w-24' : 'h-24 w-24 sm:h-28 sm:w-28'}
                         />
                       </div>
                     )}
+                  </div>
+
+                  {session.host && !session.id && showHostJoin && (
+                    <form
+                      onSubmit={handleHostJoinAsPlayer}
+                      className={`mt-4 rounded-xl border p-3.5 ${
+                        theme.isDark
+                          ? 'border-[#3B66F5]/40 bg-[#181F3A] text-white'
+                          : 'border-[#BFDBFE] bg-[#EEF4FF]/70 text-[#101828]'
+                      }`}
+                    >
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                        <input
+                          type="text"
+                          maxLength={20}
+                          value={hostJoinName}
+                          onChange={e => setHostJoinName(e.target.value)}
+                          placeholder="Your display name"
+                          className="min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:text-sm"
+                        />
+                        {view.settings.teamMode && (
+                          <select
+                            value={hostJoinTeam}
+                            onChange={e => setHostJoinTeam(e.target.value as TeamId | '')}
+                            className="rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828]"
+                          >
+                            <option value="">Auto Team</option>
+                            {getActiveTeams(view.settings.teamCount ?? 2).map(t => (
+                              <option key={t.id} value={t.id}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={hostJoinBusy || !hostJoinName.trim()}
+                          className="shrink-0 rounded-lg bg-[#3B66F5] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#2E55DC] disabled:opacity-50"
+                        >
+                          {hostJoinBusy ? 'Joining…' : 'Join Game'}
+                        </button>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <AvatarPicker value={hostJoinAvatar} onChange={setHostJoinAvatar} />
+                        <span className="text-[11px] font-semibold opacity-80">
+                          Answer key is hidden automatically while you play.
+                        </span>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* Open Scattered Character Avatar Crowd */}
+                  {playerCount > 0 ? (
+                    <div
+                      className={`relative mt-4 flex-1 overflow-hidden ${
+                        isFullscreen ? 'min-h-0' : 'min-h-[280px] sm:min-h-[340px]'
+                      } ${playerCount > 16 ? 'flex flex-wrap items-center justify-center gap-4 p-4' : ''}`}
+                    >
+                      {view.board.map((p, idx) => {
+                        const isMe = p.id === session.id
+                        const spot = getDanceSpot(idx, playerCount)
+                        const danceClass = DANCE_CLASSES[idx % DANCE_CLASSES.length]
+                        const dur = `${(3.4 + (idx % 4) * 0.55).toFixed(2)}s`
+                        const delay = `-${((idx * 0.55) % 2.8).toFixed(2)}s`
+                        const avatarNode = (
+                          <div className="group relative flex scale-95 flex-col items-center sm:scale-100">
+                            {session.host && (
+                              <button
+                                type="button"
+                                onClick={() => handleKick(p.id)}
+                                title={`Remove ${p.name}`}
+                                aria-label={`Remove ${p.name}`}
+                                className="absolute -top-1 -right-2 z-10 hidden h-5 w-5 items-center justify-center rounded-full bg-[#E85D75] text-xs font-extrabold text-white shadow group-hover:flex"
+                              >
+                                ×
+                              </button>
+                            )}
+                            <PlayerAvatar
+                              avatarId={p.avatar}
+                              size={playerCount > 16 ? 'md' : 'lg'}
+                              className={
+                                isMe
+                                  ? 'shadow-md ring-3 ring-[#3B66F5] ring-offset-2'
+                                  : `shadow-md ring-2 ${theme.isDark ? 'ring-[#11162B]' : 'ring-white'}`
+                              }
+                            />
+                            <span
+                              className={`mt-1.5 max-w-[100px] truncate rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-sm ${
+                                isMe
+                                  ? 'bg-[#3B66F5] text-white'
+                                  : theme.isDark
+                                    ? 'bg-[#181F3A] text-[#F8FAFC]'
+                                    : 'bg-[#F7F7F5] text-[#101828]'
+                              }`}
+                            >
+                              {p.name}
+                            </span>
+                          </div>
+                        )
+
+                        if (playerCount <= 16) {
+                          return (
+                            <div
+                              key={p.id}
+                              style={{ left: spot.left, top: spot.top }}
+                              className="absolute -translate-x-1/2 -translate-y-1/2"
+                            >
+                              <div className="menti-spring-pop">
+                                <div
+                                  className={danceClass}
+                                  style={
+                                    {
+                                      '--dance-dur': dur,
+                                      '--dance-delay': delay,
+                                    } as React.CSSProperties
+                                  }
+                                >
+                                  {avatarNode}
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        }
+                        return (
+                          <div
+                            key={p.id}
+                            className={danceClass}
+                            style={
+                              {
+                                '--dance-dur': dur,
+                                '--dance-delay': delay,
+                              } as React.CSSProperties
+                            }
+                          >
+                            {avatarNode}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div
+                      className={`mt-6 flex flex-1 items-center justify-center rounded-2xl border border-dashed py-14 text-sm font-medium ${
+                        theme.isDark
+                          ? 'border-white/15 bg-white/5 text-[#8B97B8]'
+                          : 'border-[#E5E7EB] bg-[#F7F7F5] text-[#667085]'
+                      }`}
+                    >
+                      Waiting for the first player to join…
+                    </div>
+                  )}
+
+                  {/* Footer Strip: Reactions + Signature Player Count Pill + Start */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {FLAT_REACTIONS.map(r => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => sendReaction(r.id)}
+                          aria-label={r.label}
+                          className={`flex h-9 w-9 items-center justify-center rounded-full transition-transform hover:scale-110 ${
+                            theme.isDark ? 'bg-white/10' : 'bg-[#F7F7F5]'
+                          }`}
+                          style={{ color: r.color }}
+                        >
+                          <FlatReactionIcon id={r.id} className="h-4 w-4" />
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold tabular-nums ${
+                          theme.isDark
+                            ? 'bg-white/10 text-[#F8FAFC]'
+                            : 'bg-[#F1F2F6] text-[#101828]'
+                        }`}
+                      >
+                        <FlatUsersIcon className="h-3.5 w-3.5 opacity-80" />
+                        <span>
+                          {playerCount} / {view.settings.maxPlayers ?? 50}
+                        </span>
+                      </span>
+
+                      {session.host && (
+                        <button
+                          type="button"
+                          disabled={!playerCount || busy}
+                          onClick={handleNext}
+                          className="btn-slide flex items-center gap-2 rounded-full bg-[#3B66F5] px-6 py-2.5 text-sm font-extrabold text-white hover:bg-[#2E55DC] disabled:bg-[#D0D5DD] disabled:text-[#667085]"
+                        >
+                          <span>{busy ? 'Starting…' : 'Start Countdown'}</span>
+                          <span aria-hidden="true" className="btn-arrow">→</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </section>
 
@@ -2039,207 +2278,6 @@ function PlayRoomInner() {
                   </section>
                 )}
 
-                {/* Dancing Avatars Lobby Stage */}
-                <section
-                  className={`rounded-2xl border p-5 sm:p-6 ${
-                    isFullscreen ? 'flex min-h-0 flex-1 flex-col' : ''
-                  }`}
-                  style={themeCardStyle}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-extrabold sm:text-xl">Players in the room</h2>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {session.host && !session.id && (
-                        <button
-                          type="button"
-                          onClick={() => setShowHostJoin(v => !v)}
-                          className="rounded-full border border-[#196CFF] bg-[#EEF4FF] px-3 py-1 text-xs font-extrabold text-[#196CFF] hover:bg-[#DBEAFE]"
-                        >
-                          {showHostJoin ? 'Cancel' : 'Join as Player'}
-                        </button>
-                      )}
-                      {session.host && session.id && (
-                        <>
-                          <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-xs font-bold text-[#196CFF]">
-                            Playing as {session.name}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleHostLeavePlayer()}
-                            className="rounded-full border border-[#D0D5DD] bg-white px-2.5 py-1 text-[11px] font-bold text-[#475467] hover:border-[#FF5A5F] hover:text-[#D92D20]"
-                          >
-                            Presenter Only
-                          </button>
-                        </>
-                      )}
-                      <span className="rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857] tabular-nums">
-                        {playerCount} / {view.settings.maxPlayers ?? 50} ready
-                      </span>
-                    </div>
-                  </div>
-
-                  {session.host && !session.id && showHostJoin && (
-                    <form
-                      onSubmit={handleHostJoinAsPlayer}
-                      className="mt-3 rounded-xl border border-[#BFDBFE] bg-[#EEF4FF]/70 p-3.5 text-[#101828]"
-                    >
-                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                        <input
-                          type="text"
-                          maxLength={20}
-                          value={hostJoinName}
-                          onChange={e => setHostJoinName(e.target.value)}
-                          placeholder="Your display name"
-                          className="min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:text-sm"
-                        />
-                        {view.settings.teamMode && (
-                          <select
-                            value={hostJoinTeam}
-                            onChange={e => setHostJoinTeam(e.target.value as TeamId | '')}
-                            className="rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828]"
-                          >
-                            <option value="">Auto Team</option>
-                            {getActiveTeams(view.settings.teamCount ?? 2).map(t => (
-                              <option key={t.id} value={t.id}>
-                                {t.label}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <button
-                          type="submit"
-                          disabled={hostJoinBusy || !hostJoinName.trim()}
-                          className="shrink-0 rounded-lg bg-[#196CFF] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#155EEF] disabled:opacity-50"
-                        >
-                          {hostJoinBusy ? 'Joining…' : 'Join Game'}
-                        </button>
-                      </div>
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <AvatarPicker value={hostJoinAvatar} onChange={setHostJoinAvatar} />
-                        <span className="text-[11px] font-semibold text-[#1E3A8A]">
-                          Answer key is hidden automatically while you play.
-                        </span>
-                      </div>
-                    </form>
-                  )}
-
-                  {playerCount > 0 ? (
-                    <div
-                      className={`warm-dots relative mt-4 overflow-hidden rounded-2xl border border-[#E4E7EC] ${
-                        isFullscreen ? 'min-h-0 flex-1' : 'min-h-[260px] sm:min-h-[320px]'
-                      } ${playerCount > 16 ? 'flex flex-wrap items-center justify-center gap-3 p-4' : ''}`}
-                    >
-                      {view.board.map((p, idx) => {
-                        const isMe = p.id === session.id
-                        const spot = getDanceSpot(idx, playerCount)
-                        const danceClass = DANCE_CLASSES[idx % DANCE_CLASSES.length]
-                        const dur = `${(3.1 + (idx % 4) * 0.45).toFixed(2)}s`
-                        const delay = `${((idx * 0.25) % 1.4).toFixed(2)}s`
-                        const avatarNode = (
-                          <div className="group relative flex scale-90 flex-col items-center sm:scale-100">
-                            {session.host && (
-                              <button
-                                type="button"
-                                onClick={() => handleKick(p.id)}
-                                title={`Remove ${p.name}`}
-                                aria-label={`Remove ${p.name}`}
-                                className="absolute -top-1 -right-2 z-10 hidden h-5 w-5 items-center justify-center rounded-full bg-[#FF5A5F] text-xs font-extrabold text-white shadow group-hover:flex"
-                              >
-                                ×
-                              </button>
-                            )}
-                            <PlayerAvatar
-                              avatarId={p.avatar}
-                              size={playerCount > 16 ? 'md' : 'lg'}
-                              className={isMe ? 'ring-2 ring-[#196CFF] ring-offset-2' : ''}
-                            />
-                            <span
-                              className={`mt-1 max-w-[96px] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                isMe
-                                  ? 'border-[#196CFF] bg-[#196CFF] text-white'
-                                  : 'border-[#E4E7EC] bg-white text-[#101828]'
-                              }`}
-                            >
-                              {p.name}
-                            </span>
-                          </div>
-                        )
-
-                        if (playerCount <= 16) {
-                          return (
-                            <div
-                              key={p.id}
-                              style={{ left: spot.left, top: spot.top }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2"
-                            >
-                              <div className="dancer-pop">
-                                <div
-                                  className={danceClass}
-                                  style={
-                                    {
-                                      '--dance-dur': dur,
-                                      '--dance-delay': delay,
-                                    } as React.CSSProperties
-                                  }
-                                >
-                                  {avatarNode}
-                                </div>
-                              </div>
-                            </div>
-                          )
-                        }
-                        return (
-                          <div
-                            key={p.id}
-                            className={danceClass}
-                            style={
-                              {
-                                '--dance-dur': dur,
-                                '--dance-delay': delay,
-                              } as React.CSSProperties
-                            }
-                          >
-                            {avatarNode}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <div className="mt-4 flex flex-1 items-center justify-center rounded-xl border border-dashed border-[#D0D5DD] bg-[#FAF9F6] py-10 text-sm font-medium text-[#667085]">
-                      Waiting for the first player to join…
-                    </div>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {FLAT_REACTIONS.map(r => (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => sendReaction(r.id)}
-                          aria-label={r.label}
-                          className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#FAF9F6] hover:scale-110"
-                          style={{ color: r.color }}
-                        >
-                          <FlatReactionIcon id={r.id} className="h-4 w-4" />
-                        </button>
-                      ))}
-                    </div>
-
-                    {session.host && (
-                      <button
-                        type="button"
-                        disabled={!playerCount || busy}
-                        onClick={handleNext}
-                        className="btn-slide flex items-center gap-2 rounded-xl bg-[#196CFF] px-7 py-3 text-sm font-extrabold text-white hover:bg-[#155EEF] disabled:bg-[#D0D5DD] disabled:text-[#667085]"
-                      >
-                        <span>{busy ? 'Starting…' : 'Start Countdown'}</span>
-                        <span aria-hidden="true" className="btn-arrow">→</span>
-                      </button>
-                    )}
-                  </div>
-                </section>
-
                 {/* Lobby Chat (open only in waiting room & after game) */}
                 {!isFullscreen && (
                   <RoomChat
@@ -2255,440 +2293,492 @@ function PlayRoomInner() {
               </div>
             )}
 
-            {/* PHASE 2: PRE-QUESTION 3-2-1 COUNTDOWN */}
-            {view.phase === 'countdown' && view.question && (
-              <section
-                className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border p-8 text-center"
-                style={themeCardStyle}
-              >
-                <span className="rounded-full bg-[#EEF4FF] px-4 py-1.5 text-xs font-extrabold tracking-widest text-[#196CFF] uppercase">
-                  Get Ready · Question {view.q + 1} / {view.total}
-                </span>
-                <div className="my-7 flex h-32 w-32 items-center justify-center rounded-full bg-[#196CFF] text-6xl font-extrabold text-white shadow-[0_18px_48px_-14px_rgba(25,108,255,0.6)] tabular-nums sm:h-40 sm:w-40 sm:text-7xl">
-                  {view.countdownLeft || 3}
-                </div>
-                {view.question.type && QUIZ_TYPE_LABELS[view.question.type] && (
-                  <p className="text-sm font-extrabold tracking-wide uppercase opacity-75">
-                    {QUIZ_TYPE_LABELS[view.question.type]}
-                  </p>
-                )}
-                <p className="mt-2 max-w-lg text-lg font-extrabold sm:text-2xl">
-                  {view.question.prompt || 'Which Surah matches this clue?'}
-                </p>
-              </section>
-            )}
-
-            {/* PHASE 3: ACTIVE QUESTION */}
-            {view.phase === 'question' && view.question && (
-              <section
-                className={`flex flex-col ${isFullscreen ? 'min-h-0 flex-1 justify-center gap-3' : 'space-y-4'}`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-[#101828] px-3.5 py-1 text-xs font-bold text-white">
-                      Q{view.q + 1} / {view.total}
-                    </span>
-                    {view.question.type && QUIZ_TYPE_LABELS[view.question.type] && (
-                      <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-xs font-bold text-[#196CFF]">
-                        {QUIZ_TYPE_LABELS[view.question.type]}
-                      </span>
-                    )}
-                    <span className="rounded-full border border-[#E4E7EC] bg-white px-3 py-1 text-xs font-bold text-[#475467] tabular-nums">
-                      {view.answered} / {playerCount} answered
-                    </span>
-                    {view.graceActive && (
-                      <span className="rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-extrabold text-[#92400E] tabular-nums">
-                        80%+ answered · Closing in {view.left}s
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {session.host && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleExtendTimer}
-                          disabled={busy}
-                          className="rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#92400E]"
-                        >
-                          +10s
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleEndTimer}
-                          disabled={busy}
-                          className="rounded-full border border-[#D0D5DD] bg-white px-3 py-1 text-xs font-bold text-[#101828] hover:border-[#FF5A5F]"
-                        >
-                          End Timer
-                        </button>
-                      </>
-                    )}
-                    <div
-                      className={`inline-flex min-w-[54px] items-center justify-center rounded-full px-3 py-1 text-sm font-extrabold tabular-nums ${
-                        view.left <= 5
-                          ? 'bg-[#FF5A5F] text-white'
-                          : 'bg-[#FEF3C7] text-[#92400E]'
-                      }`}
-                    >
-                      {view.left}s
-                    </div>
-                  </div>
-                </div>
-
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E4E7EC]">
-                  <div
-                    className={`h-full rounded-full transition-[width] duration-700 ease-linear ${
-                      view.left <= 5 ? 'bg-[#FF5A5F]' : 'bg-[#196CFF]'
-                    }`}
-                    style={{ width: `${timePercent}%` }}
-                  />
-                </div>
-
-                <div
-                  className={`rounded-2xl border px-5 text-center ${
-                    isFullscreen ? 'py-5 sm:py-6' : 'py-7 sm:px-8 sm:py-9'
+            {/* PHASE 2: OPEN MENTIMETER 3-2-1 COUNTDOWN */}
+            {view.phase === 'countdown' && view.question && (() => {
+              const cVal = Math.max(1, Math.min(3, view.countdownLeft || 3))
+              const cCirc = 2 * Math.PI * 82
+              const cOffset = cCirc * (1 - cVal / 3)
+              return (
+                <section
+                  className={`flex min-h-0 flex-1 flex-col items-center justify-center rounded-2xl border px-6 py-12 text-center sm:py-16 ${
+                    theme.isDark
+                      ? 'border-white/12 bg-[#11162B] text-[#F8FAFC]'
+                      : 'border-[#E5E7EB] bg-white text-[#101828]'
                   }`}
-                  style={themeCardStyle}
                 >
-                  <p className="text-xs font-bold tracking-[0.12em] text-[#196CFF] uppercase sm:text-sm">
+                  <p className="text-xs font-bold tracking-[0.14em] text-[#3B66F5] uppercase">
+                    Question {view.q + 1} of {view.total}
+                    {view.question.type && QUIZ_TYPE_LABELS[view.question.type]
+                      ? ` · ${QUIZ_TYPE_LABELS[view.question.type]}`
+                      : ''}
+                  </p>
+                  <h2 className="mt-2 text-2xl font-extrabold tracking-[-0.03em] sm:text-4xl">
+                    Answer fast to get more points!
+                  </h2>
+
+                  <div className="relative my-8 flex h-48 w-48 items-center justify-center sm:h-52 sm:w-52">
+                    <svg className="h-full w-full -rotate-90" viewBox="0 0 200 200" aria-hidden="true">
+                      <circle
+                        cx="100"
+                        cy="100"
+                        r="82"
+                        fill="none"
+                        stroke={theme.isDark ? 'rgba(255,255,255,0.12)' : '#E5E7EB'}
+                        strokeWidth="10"
+                      />
+                      <circle
+                        cx="100"
+                        cy="100"
+                        r="82"
+                        fill="none"
+                        stroke="#3B66F5"
+                        strokeWidth="10"
+                        strokeLinecap="round"
+                        strokeDasharray={cCirc.toFixed(1)}
+                        strokeDashoffset={cOffset.toFixed(1)}
+                        style={{ transition: 'stroke-dashoffset 0.72s cubic-bezier(0.22,1,0.36,1)' }}
+                      />
+                    </svg>
+                    <span
+                      key={cVal}
+                      className="menti-count-morph absolute text-7xl font-extrabold tabular-nums"
+                    >
+                      {cVal}
+                    </span>
+                  </div>
+
+                  <p className="max-w-lg text-sm font-semibold opacity-75 sm:text-base">
                     {view.question.prompt || 'Which Surah matches this clue?'}
                   </p>
+                </section>
+              )
+            })()}
 
-                  {view.question.clues && view.question.clues.length > 1 ? (
-                    <div className="my-4 flex flex-wrap items-center justify-center gap-2.5">
-                      {view.question.clues.map((ic, idx) => (
-                        <span key={`${ic}-${idx}`} className="flex items-center gap-2.5">
-                          <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] text-[#196CFF] sm:h-18 sm:w-18">
-                            <FlatClueIcon clue={ic} className="h-8 w-8 sm:h-9 sm:w-9" />
-                          </span>
-                          {idx < view.question!.clues!.length - 1 && (
-                            <span className="text-xl font-extrabold text-[#196CFF]">+</span>
-                          )}
+            {/* PHASE 3: OPEN MENTIMETER ACTIVE QUESTION */}
+            {view.phase === 'question' && view.question && (() => {
+              const qCirc = 2 * Math.PI * 44
+              const qPct = Math.max(0, Math.min(1, view.left / Math.max(1, roundSeconds)))
+              return (
+                <section
+                  className={`flex flex-col rounded-2xl border p-5 sm:p-8 ${
+                    theme.isDark
+                      ? 'border-white/12 bg-[#11162B] text-[#F8FAFC]'
+                      : 'border-[#E5E7EB] bg-white text-[#101828]'
+                  } ${isFullscreen ? 'min-h-0 flex-1 justify-between gap-4' : 'space-y-6'}`}
+                >
+                  {/* Open Split: Left-aligned Prompt + Large Circular Clock */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 max-w-3xl">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`text-[11px] font-bold tracking-[0.14em] uppercase ${
+                            theme.isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
+                          }`}
+                        >
+                          Question {view.q + 1} of {view.total}
+                          {view.question.type && QUIZ_TYPE_LABELS[view.question.type]
+                            ? ` · ${QUIZ_TYPE_LABELS[view.question.type]}`
+                            : ''}
                         </span>
-                      ))}
-                    </div>
-                  ) : !view.question.arabic && !view.question.translation && !view.question.audioUrl ? (
-                    <div className="my-4 flex justify-center">
-                      <span className="flex h-18 w-18 items-center justify-center rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] text-[#196CFF] sm:h-22 sm:w-22">
-                        <FlatClueIcon clue={view.question.clue} className="h-10 w-10 sm:h-11 sm:w-11" />
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="my-2.5 flex justify-center">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EEF4FF] text-[#196CFF]">
-                        <FlatClueIcon clue={view.question.clue} className="h-5 w-5" />
-                      </span>
-                    </div>
-                  )}
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                            theme.isDark
+                              ? 'bg-white/10 text-[#CBD5E1]'
+                              : 'bg-[#F1F2F6] text-[#475467]'
+                          }`}
+                        >
+                          {view.answered} / {playerCount} answered
+                        </span>
+                        {view.graceActive && (
+                          <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#92400E] tabular-nums">
+                            80%+ answered · Closing in {view.left}s
+                          </span>
+                        )}
+                      </div>
 
-                  {view.question.arabic && (
-                    <p
-                      dir="rtl"
-                      className={`font-arabic mx-auto my-3 max-w-2xl rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-5 py-4 leading-loose text-[#101828] ${
-                        isFullscreen
-                          ? 'max-h-[26vh] overflow-y-auto text-2xl sm:text-3xl'
-                          : 'text-3xl sm:text-4xl'
-                      }`}
-                    >
-                      {view.question.arabic}
-                    </p>
-                  )}
+                      <h1 className="mt-2 text-xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+                        {view.question.prompt || 'Which Surah matches this clue?'}
+                      </h1>
 
-                  {view.question.translation && (
-                    <p className="mx-auto my-2 max-w-2xl text-sm leading-relaxed font-semibold sm:text-lg">
-                      {view.question.translation}
-                    </p>
-                  )}
-
-                  {/* Classroom-Synced Audio Guess */}
-                  {view.question.audioUrl && (
-                    <div className="mx-auto my-3 max-w-md rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-3.5 text-[#101828]">
-                      {session.host || showPersonalAudio ? (
-                        <div className="space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-[11px] font-bold tracking-wider text-[#196CFF] uppercase">
-                              {session.host ? 'Play Recitation for the Room' : 'Recitation Audio'}
-                            </p>
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                                audioStatus === 'playing'
-                                  ? 'bg-[#196CFF] text-white'
-                                  : audioStatus === 'ready'
-                                    ? 'bg-[#D1FAE5] text-[#047857]'
-                                    : audioStatus === 'error'
-                                      ? 'bg-[#FFE4DE] text-[#B42318]'
-                                      : 'bg-[#FEF3C7] text-[#92400E]'
-                              }`}
-                            >
-                              {audioStatus === 'playing'
-                                ? 'Playing'
-                                : audioStatus === 'ready'
-                                  ? 'Ready'
-                                  : audioStatus === 'error'
-                                    ? 'Tap Play to retry'
-                                    : 'Loading audio…'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleRecitation('toggle')}
-                              className="btn-slide rounded-lg bg-[#196CFF] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#1455CC]"
-                            >
-                              {audioStatus === 'playing' ? 'Pause Recitation' : 'Play Recitation'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleRecitation('replay')}
-                              className="btn-slide rounded-lg border border-[#BFDBFE] bg-white px-3.5 py-2 text-xs font-bold text-[#196CFF] hover:bg-[#DBEAFE]"
-                            >
-                              Replay
-                            </button>
-                          </div>
-                          <audio
-                            ref={audioElRef}
-                            controls
-                            src={view.question.audioUrl}
-                            preload="auto"
-                            onCanPlay={() => setAudioStatus(prev => (prev === 'playing' ? 'playing' : 'ready'))}
-                            onLoadedData={() => setAudioStatus(prev => (prev === 'playing' ? 'playing' : 'ready'))}
-                            onPlaying={() => setAudioStatus('playing')}
-                            onPause={() => setAudioStatus('ready')}
-                            onEnded={() => setAudioStatus('ready')}
-                            onWaiting={() => setAudioStatus('loading')}
-                            onError={() => setAudioStatus('error')}
-                            className="h-9 w-full"
-                          />
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center gap-2 py-1">
-                          <p className="text-xs font-bold text-[#1E3A8A]">
-                            Listen to the recitation on the host screen
-                          </p>
+                      {session.host && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setShowPersonalAudio(true)}
-                            className="rounded-lg border border-[#BFDBFE] bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#196CFF] hover:bg-[#DBEAFE]"
+                            onClick={handleExtendTimer}
+                            disabled={busy}
+                            className="rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-3 py-1 text-[11px] font-bold text-[#92400E]"
                           >
-                            Playing remotely? Listen on my device
+                            +10s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleEndTimer}
+                            disabled={busy}
+                            className={`rounded-full border px-3 py-1 text-[11px] font-bold ${
+                              theme.isDark
+                                ? 'border-white/20 bg-white/8 text-white hover:border-[#E85D75]'
+                                : 'border-[#E5E7EB] bg-[#F7F7F5] text-[#101828] hover:border-[#E85D75]'
+                            }`}
+                          >
+                            End Timer
                           </button>
                         </div>
                       )}
                     </div>
-                  )}
 
-                  {view.question.hint && (
-                    <p className="mx-auto mb-2 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
-                      Hint: {view.question.hint}
-                    </p>
-                  )}
-
-                  {picked !== null && Boolean(session.id) && (
-                    <div className="mt-2">
-                      <span className="inline-flex rounded-full bg-[#D1FAE5] px-4 py-1 text-xs font-bold text-[#047857]">
-                        Answer locked in — waiting for reveal
+                    {/* Large Mentimeter Circular Countdown Clock */}
+                    <div className="relative flex h-20 w-20 shrink-0 items-center justify-center sm:h-24 sm:w-24">
+                      <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r="44"
+                          fill={theme.isDark ? '#181F3A' : '#F7F7F5'}
+                          stroke={theme.isDark ? 'rgba(255,255,255,0.12)' : '#E5E7EB'}
+                          strokeWidth="6"
+                        />
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r="44"
+                          fill="none"
+                          stroke={view.left <= 5 ? '#E85D75' : '#3B66F5'}
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                          strokeDasharray={qCirc.toFixed(1)}
+                          strokeDashoffset={(qCirc * (1 - qPct)).toFixed(1)}
+                          style={{ transition: 'stroke-dashoffset 0.9s linear, stroke 0.3s ease' }}
+                        />
+                      </svg>
+                      <span
+                        className={`absolute text-2xl font-extrabold tabular-nums sm:text-3xl ${
+                          view.left <= 5 ? 'text-[#E85D75]' : ''
+                        }`}
+                      >
+                        {view.left}
                       </span>
                     </div>
-                  )}
-                </div>
+                  </div>
 
-                {/* Type-Answer Input OR Multiple-Choice Options */}
-                {isTypeAnswer ? (
-                  session.host && !session.id ? (
-                    <div
-                      className="rounded-xl border px-5 py-4 text-center text-sm font-bold"
-                      style={themeCardStyle}
-                    >
-                      Players are typing their Surah answer…
-                    </div>
-                  ) : (
-                    (() => {
-                      const qNorm = normalizeTypedAnswer(typedInput)
-                      const rawTrim = typedInput.trim()
-                      const showSuggestions =
-                        picked === null && (qNorm.length >= 2 || /^\d+$/.test(rawTrim))
-                      const suggestions = showSuggestions
-                        ? SURAHS.filter(item => {
-                            if (/^\d+$/.test(rawTrim)) {
-                              return String(item.number).startsWith(rawTrim)
-                            }
-                            return (
-                              normalizeTypedAnswer(item.name).includes(qNorm) ||
-                              normalizeTypedAnswer(item.english).includes(qNorm) ||
-                              String(item.number) === qNorm
-                            )
-                          }).slice(0, 5)
-                        : []
-                      return (
-                        <div className="mx-auto w-full max-w-xl space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3.5 py-2 text-[11px] text-[#312E81]">
-                            <span className="font-semibold">
-                              Type the Surah name (e.g. <strong>Al-Fil</strong> or <strong>Fil</strong>), meaning (<strong>The Elephant</strong>), or number (<strong>105</strong>).
-                            </span>
-                            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#4F46E5] border border-[#C7D2FE]">
-                              Spelling-flexible
-                            </span>
-                          </div>
-                          <form
-                            onSubmit={handleTypedSubmit}
-                            className="flex w-full flex-col gap-2.5 sm:flex-row"
-                          >
-                            <input
-                              value={typedInput}
-                              disabled={picked !== null}
-                              onChange={e => setTypedInput(e.target.value)}
-                              autoComplete="off"
-                              placeholder="Start typing Surah name, meaning, or #"
-                              className="flex-1 rounded-xl border-2 border-[#4F46E5] bg-white px-4 py-3.5 text-base font-bold text-[#101828] focus:outline-none disabled:bg-[#F2F4F7]"
-                            />
-                            <button
-                              type="submit"
-                              disabled={picked !== null || !typedInput.trim()}
-                              className="btn-slide rounded-xl bg-[#4F46E5] px-6 py-3.5 text-sm font-extrabold text-white disabled:opacity-50"
+                  {/* Open-Canvas Verse / Clues / Audio */}
+                  <div className="flex flex-1 flex-col items-center justify-center text-center">
+                    {view.question.clues && view.question.clues.length > 1 ? (
+                      <div className="my-3 flex flex-wrap items-center justify-center gap-3">
+                        {view.question.clues.map((ic, idx) => (
+                          <span key={`${ic}-${idx}`} className="flex items-center gap-3">
+                            <span
+                              className={`flex h-16 w-16 items-center justify-center rounded-2xl text-[#3B66F5] sm:h-20 sm:w-20 ${
+                                theme.isDark ? 'bg-[#181F3A]' : 'bg-[#F7F7F5]'
+                              }`}
                             >
-                              {picked !== null ? 'Locked' : 'Lock Answer'}
-                            </button>
-                          </form>
-                          {suggestions.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[10px] font-bold tracking-wider text-[#667085] uppercase mr-1">
-                                Tap to fill:
-                              </span>
-                              {suggestions.map(item => (
-                                <button
-                                  key={item.number}
-                                  type="button"
-                                  onClick={() => setTypedInput(item.name)}
-                                  className="rounded-lg border border-[#C7D2FE] bg-white px-2.5 py-1 text-xs font-bold text-[#101828] transition-colors hover:border-[#4F46E5] hover:bg-[#EEF2FF]"
-                                >
-                                  {item.name}
-                                  <span className="ml-1 font-medium text-[#667085]">
-                                    · {item.english} (#{item.number})
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })()
-                  )
-                ) : (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {view.question.options.map((opt, i) => {
-                      const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
-                      const isPicked = picked === i
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={!session.id || picked !== null}
-                          onClick={() => handleAnswer(i)}
-                          className={`btn-slide flex w-full items-center justify-between gap-3 rounded-xl border-2 px-4 text-left disabled:cursor-default ${
-                            isFullscreen ? 'py-3' : 'py-4 sm:px-5 sm:py-5'
-                          } ${
-                            isPicked
-                              ? 'border-[#101828] bg-[#101828] text-white'
-                              : 'border-[#E4E7EC] bg-white text-[#101828] hover:border-[#196CFF]'
+                              <FlatClueIcon clue={ic} className="h-9 w-9 sm:h-10 sm:w-10" />
+                            </span>
+                            {idx < view.question!.clues!.length - 1 && (
+                              <span className="text-xl font-extrabold text-[#3B66F5]">+</span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    ) : !view.question.arabic && !view.question.translation && !view.question.audioUrl ? (
+                      <div className="my-3 flex justify-center">
+                        <span
+                          className={`flex h-20 w-20 items-center justify-center rounded-2xl text-[#3B66F5] sm:h-24 sm:w-24 ${
+                            theme.isDark ? 'bg-[#181F3A]' : 'bg-[#F7F7F5]'
                           }`}
                         >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <span
-                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold ${st.badge}`}
-                            >
-                              {st.letter}
-                            </span>
-                            <span className="truncate text-sm font-extrabold sm:text-base">
-                              {opt}
-                            </span>
-                          </div>
-                          {isPicked && (
-                            <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase">
-                              Locked
-                            </span>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
+                          <FlatClueIcon clue={view.question.clue} className="h-11 w-11 sm:h-12 sm:w-12" />
+                        </span>
+                      </div>
+                    ) : null}
 
-            {/* PHASE 4: ANSWER REVEAL */}
+                    {view.question.arabic && (
+                      <p
+                        dir="rtl"
+                        className={`font-arabic mx-auto my-2 max-w-3xl leading-[1.8] ${
+                          isFullscreen
+                            ? 'max-h-[26vh] overflow-y-auto text-3xl sm:text-5xl'
+                            : 'text-3xl sm:text-5xl'
+                        }`}
+                      >
+                        {view.question.arabic}
+                      </p>
+                    )}
+
+                    {view.question.translation && (
+                      <p
+                        className={`mx-auto mt-2 max-w-2xl text-sm leading-relaxed font-medium sm:text-lg ${
+                          theme.isDark ? 'text-[#CBD5E1]' : 'text-[#475467]'
+                        }`}
+                      >
+                        {view.question.translation}
+                      </p>
+                    )}
+
+                    {/* Classroom-Synced Audio Guess */}
+                    {view.question.audioUrl && (
+                      <div className="mx-auto my-4 w-full max-w-md rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] p-3.5 text-[#101828]">
+                        {session.host || showPersonalAudio ? (
+                          <div className="space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[11px] font-bold tracking-wider text-[#3B66F5] uppercase">
+                                {session.host ? 'Play Recitation for the Room' : 'Recitation Audio'}
+                              </p>
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                  audioStatus === 'playing'
+                                    ? 'bg-[#3B66F5] text-white'
+                                    : audioStatus === 'ready'
+                                      ? 'bg-[#D1FAE5] text-[#047857]'
+                                      : audioStatus === 'error'
+                                        ? 'bg-[#FFE4DE] text-[#B42318]'
+                                        : 'bg-[#FEF3C7] text-[#92400E]'
+                                }`}
+                              >
+                                {audioStatus === 'playing'
+                                  ? 'Playing'
+                                  : audioStatus === 'ready'
+                                    ? 'Ready'
+                                    : audioStatus === 'error'
+                                      ? 'Tap Play to retry'
+                                      : 'Loading audio…'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleRecitation('toggle')}
+                                className="btn-slide rounded-full bg-[#3B66F5] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#2E55DC]"
+                              >
+                                {audioStatus === 'playing' ? 'Pause Recitation' : 'Play Recitation'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleRecitation('replay')}
+                                className="btn-slide rounded-full border border-[#BFDBFE] bg-white px-3.5 py-2 text-xs font-bold text-[#3B66F5] hover:bg-[#DBEAFE]"
+                              >
+                                Replay
+                              </button>
+                            </div>
+                            <audio
+                              ref={audioElRef}
+                              controls
+                              src={view.question.audioUrl}
+                              preload="auto"
+                              onCanPlay={() => setAudioStatus(prev => (prev === 'playing' ? 'playing' : 'ready'))}
+                              onLoadedData={() => setAudioStatus(prev => (prev === 'playing' ? 'playing' : 'ready'))}
+                              onPlaying={() => setAudioStatus('playing')}
+                              onPause={() => setAudioStatus('ready')}
+                              onEnded={() => setAudioStatus('ready')}
+                              onWaiting={() => setAudioStatus('loading')}
+                              onError={() => setAudioStatus('error')}
+                              className="h-9 w-full"
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center gap-2 py-1">
+                            <p className="text-xs font-bold text-[#1E3A8A]">
+                              Listen to the recitation on the host screen
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setShowPersonalAudio(true)}
+                              className="rounded-full border border-[#BFDBFE] bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#3B66F5] hover:bg-[#DBEAFE]"
+                            >
+                              Playing remotely? Listen on my device
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {view.question.hint && (
+                      <p className="mx-auto mt-3 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
+                        Hint: {view.question.hint}
+                      </p>
+                    )}
+
+                    {picked !== null && Boolean(session.id) && (
+                      <div className="mt-3">
+                        <span className="inline-flex rounded-full bg-[#00A88F]/15 px-4 py-1 text-xs font-bold text-[#00A88F]">
+                          Answer locked in — waiting for reveal
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Type-Answer Input OR Clean Mentimeter Option Bars */}
+                  {isTypeAnswer ? (
+                    session.host && !session.id ? (
+                      <div
+                        className={`rounded-xl px-5 py-4 text-center text-sm font-bold ${
+                          theme.isDark ? 'bg-[#181F3A] text-[#CBD5E1]' : 'bg-[#F7F7F5] text-[#475467]'
+                        }`}
+                      >
+                        Players are typing their Surah answer…
+                      </div>
+                    ) : (
+                      (() => {
+                        const qNorm = normalizeTypedAnswer(typedInput)
+                        const rawTrim = typedInput.trim()
+                        const showSuggestions =
+                          picked === null && (qNorm.length >= 2 || /^\d+$/.test(rawTrim))
+                        const suggestions = showSuggestions
+                          ? SURAHS.filter(item => {
+                              if (/^\d+$/.test(rawTrim)) {
+                                return String(item.number).startsWith(rawTrim)
+                              }
+                              return (
+                                normalizeTypedAnswer(item.name).includes(qNorm) ||
+                                normalizeTypedAnswer(item.english).includes(qNorm) ||
+                                String(item.number) === qNorm
+                              )
+                            }).slice(0, 5)
+                          : []
+                        return (
+                          <div className="mx-auto w-full max-w-xl space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3.5 py-2 text-[11px] text-[#312E81]">
+                              <span className="font-semibold">
+                                Type the Surah name (e.g. <strong>Al-Fil</strong> or <strong>Fil</strong>), meaning (<strong>The Elephant</strong>), or number (<strong>105</strong>).
+                              </span>
+                              <span className="shrink-0 rounded-full border border-[#C7D2FE] bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#4F46E5]">
+                                Spelling-flexible
+                              </span>
+                            </div>
+                            <form
+                              onSubmit={handleTypedSubmit}
+                              className="flex w-full flex-col gap-2.5 sm:flex-row"
+                            >
+                              <input
+                                value={typedInput}
+                                disabled={picked !== null}
+                                onChange={e => setTypedInput(e.target.value)}
+                                autoComplete="off"
+                                placeholder="Start typing Surah name, meaning, or #"
+                                className="flex-1 rounded-xl border-2 border-[#3B66F5] bg-white px-4 py-3.5 text-base font-bold text-[#101828] focus:outline-none disabled:bg-[#F2F4F7]"
+                              />
+                              <button
+                                type="submit"
+                                disabled={picked !== null || !typedInput.trim()}
+                                className="btn-slide rounded-xl bg-[#3B66F5] px-6 py-3.5 text-sm font-extrabold text-white disabled:opacity-50"
+                              >
+                                {picked !== null ? 'Locked' : 'Lock Answer'}
+                              </button>
+                            </form>
+                            {suggestions.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="mr-1 text-[10px] font-bold tracking-wider text-[#667085] uppercase">
+                                  Tap to fill:
+                                </span>
+                                {suggestions.map(item => (
+                                  <button
+                                    key={item.number}
+                                    type="button"
+                                    onClick={() => setTypedInput(item.name)}
+                                    className="rounded-lg border border-[#C7D2FE] bg-white px-2.5 py-1 text-xs font-bold text-[#101828] transition-colors hover:border-[#3B66F5] hover:bg-[#EEF2FF]"
+                                  >
+                                    {item.name}
+                                    <span className="ml-1 font-medium text-[#667085]">
+                                      · {item.english} (#{item.number})
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()
+                    )
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      {view.question.options.map((opt, i) => {
+                        const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
+                        const isPicked = picked === i
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            disabled={!session.id || picked !== null}
+                            onClick={() => handleAnswer(i)}
+                            className={`flex w-full items-center justify-between gap-3 rounded-xl px-4 text-left transition-all hover:-translate-y-0.5 disabled:cursor-default disabled:hover:translate-y-0 ${
+                              isFullscreen ? 'py-3.5' : 'py-4 sm:py-5'
+                            } ${
+                              isPicked
+                                ? 'text-white shadow-md'
+                                : theme.isDark
+                                  ? 'bg-[#181F3A] text-[#F8FAFC] hover:bg-[#222C50]'
+                                  : 'bg-[#F7F7F5] text-[#101828] hover:bg-[#EFEFEA]'
+                            }`}
+                            style={isPicked ? { backgroundColor: st.hex } : undefined}
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span
+                                className="h-3.5 w-3.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: isPicked ? '#FFFFFF' : st.hex }}
+                              />
+                              <span className="truncate text-sm font-bold sm:text-base">
+                                {opt}
+                              </span>
+                            </div>
+                            {isPicked && (
+                              <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase">
+                                Locked
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
+              )
+            })()}
+
+            {/* PHASE 4: ICONIC MENTIMETER ANSWER REVEAL */}
             {view.phase === 'reveal' && view.question && (
               <section
-                className={`flex flex-col ${isFullscreen ? 'min-h-0 flex-1 justify-center gap-3' : 'space-y-4'}`}
+                className={`flex flex-col rounded-2xl border p-5 sm:p-8 ${
+                  theme.isDark
+                    ? 'border-white/12 bg-[#11162B] text-[#F8FAFC]'
+                    : 'border-[#E5E7EB] bg-white text-[#101828]'
+                } ${isFullscreen ? 'min-h-0 flex-1 justify-between gap-4' : 'space-y-6'}`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-[#101828] px-3.5 py-1 text-xs font-bold text-white">
-                    Q{view.q + 1} · Answer Revealed
-                  </span>
-                  <span className="rounded-full border border-[#E4E7EC] bg-white px-3 py-1 text-xs font-bold text-[#475467] tabular-nums">
-                    {totalVotes} {totalVotes === 1 ? 'response' : 'responses'}
-                  </span>
-                </div>
-
-                <div
-                  className="flex flex-col items-center rounded-2xl border px-5 py-4 text-center sm:flex-row sm:justify-between sm:text-left"
-                  style={themeCardStyle}
-                >
-                  <div className="flex items-center gap-3.5">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#D1FAE5] text-[#0F9D7A]">
-                      <FlatClueIcon clue={view.question.clues?.[0] ?? view.question.clue} className="h-6 w-6" />
-                    </span>
-                    <div>
-                      <p className="text-[11px] font-bold tracking-wider text-[#0F9D7A] uppercase">
-                        Correct Answer
-                      </p>
-                      <p className="text-xl font-extrabold sm:text-3xl">
-                        {view.question.answer !== null
-                          ? view.question.options[view.question.answer]
-                          : ''}
-                      </p>
-                    </div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p
+                      className={`text-[11px] font-bold tracking-[0.14em] uppercase ${
+                        theme.isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
+                      }`}
+                    >
+                      Question {view.q + 1} of {view.total} · Results · {totalVotes}{' '}
+                      {totalVotes === 1 ? 'response' : 'responses'}
+                    </p>
+                    <h1 className="mt-1.5 text-xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+                      {view.question.prompt || 'Correct Answer'}
+                    </h1>
                   </div>
 
                   {!session.host && view.myRound && (
                     <div
-                      className={`mt-3 rounded-xl px-5 py-2.5 text-center sm:mt-0 ${
+                      className={`rounded-full px-4 py-1.5 text-xs font-extrabold tabular-nums sm:text-sm ${
                         view.myRound.correct
-                          ? 'bg-[#0F9D7A] text-white'
-                          : 'bg-[#F4F1EA] text-[#101828]'
+                          ? 'bg-[#00A88F] text-white'
+                          : theme.isDark
+                            ? 'bg-white/10 text-[#CBD5E1]'
+                            : 'bg-[#F1F2F6] text-[#475467]'
                       }`}
                     >
-                      <p className="text-[10px] font-bold uppercase opacity-90">
-                        {view.myRound.correct
-                          ? 'Correct'
-                          : view.myRound.choice === null
-                            ? 'Time Up'
-                            : 'Not This Time'}
-                      </p>
-                      <p className="text-xl font-extrabold tabular-nums">
-                        +{view.myRound.points} pts
-                      </p>
+                      {view.myRound.correct
+                        ? `Correct · +${view.myRound.points} pts`
+                        : view.myRound.choice === null
+                          ? 'Time Up · +0'
+                          : 'Not This Time · +0'}
                     </div>
                   )}
                 </div>
 
-                {view.question.context && (
-                  <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/85 px-4 py-2.5 text-xs font-semibold text-[#065F46] sm:text-sm">
-                    <span className="mr-2 rounded bg-[#0F9D7A] px-2 py-0.5 text-[10px] font-bold text-white uppercase">
-                      Learn
-                    </span>
-                    {view.question.context}
-                  </div>
-                )}
-
-                {/* Vote Distribution Bar Chart (toggleable with Hide Bars / H) */}
-                {!view.settings.hideResults && (
-                  <div
-                    className={`rounded-2xl border p-4 sm:p-6 ${
-                      isFullscreen ? 'flex min-h-0 flex-1 flex-col justify-end' : ''
-                    }`}
-                    style={themeCardStyle}
-                  >
+                {/* Iconic Hairline-Baseline Vertical Columns */}
+                {!view.settings.hideResults ? (
+                  <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-end pt-4 pb-2">
                     {(() => {
                       const labels = isTypeAnswer
                         ? ['Correct', 'Incorrect']
@@ -2698,50 +2788,62 @@ function PlayRoomInner() {
                       return (
                         <>
                           <div
-                            className={`grid items-end gap-3 border-b-2 px-2 sm:gap-6 ${colsClass} ${
-                              isFullscreen ? 'h-40 sm:h-48' : 'h-48 sm:h-56'
+                            className={`grid items-end gap-4 px-2 sm:gap-10 sm:px-6 ${colsClass} ${
+                              isFullscreen ? 'h-48 sm:h-60' : 'h-56 sm:h-64'
                             }`}
-                            style={{ borderColor: theme.border }}
                           >
                             {labels.map((opt, i) => {
                               const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
                               const count = view.question?.counts?.[i] ?? 0
                               const maxCount = Math.max(1, ...(view.question?.counts ?? [1]))
                               const barPct =
-                                count > 0 ? Math.max(14, Math.round((count / maxCount) * 84)) : 4
+                                count > 0 ? Math.max(12, Math.round((count / maxCount) * 82)) : 4
                               const isCorrect = isTypeAnswer
                                 ? i === 0
                                 : view.question?.answer === i
                               return (
                                 <div
                                   key={opt}
-                                  className="flex h-full flex-col items-center justify-end gap-1.5"
+                                  className="flex h-full flex-col items-center justify-end gap-2"
                                 >
-                                  <div className="flex flex-col items-center gap-0.5">
-                                    {isCorrect && (
-                                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0F9D7A] text-white">
-                                        <FlatCheckIcon className="h-3 w-3" />
-                                      </span>
-                                    )}
-                                    <span className="text-xs font-extrabold tabular-nums sm:text-sm">
-                                      {count}
+                                  {isCorrect ? (
+                                    <span className="menti-badge-pop flex h-8 w-8 items-center justify-center rounded-full bg-[#00A88F] text-white shadow-sm">
+                                      <FlatCheckIcon className="h-4 w-4" />
                                     </span>
-                                  </div>
-                                  <div
-                                    className={`bar-vertical-animate w-full max-w-[92px] rounded-t-xl ${
-                                      isCorrect
-                                        ? 'bg-[#0F9D7A]'
-                                        : count > 0
-                                          ? st.bar
-                                          : 'bg-[#E4E7EC]'
+                                  ) : (
+                                    <span className="h-8" />
+                                  )}
+                                  <span
+                                    className={`text-2xl font-extrabold tabular-nums sm:text-3xl ${
+                                      isCorrect ? '' : 'opacity-40'
                                     }`}
-                                    style={{ height: barsReady ? `${barPct}%` : '4%' }}
+                                  >
+                                    {count}
+                                  </span>
+                                  <div
+                                    className={`bar-vertical-animate w-full rounded-t-md transition-opacity duration-500 ${
+                                      isCorrect ? '' : 'opacity-30'
+                                    }`}
+                                    style={{
+                                      height: barsReady ? `${barPct}%` : '4%',
+                                      backgroundColor: isCorrect ? '#00A88F' : st.hex,
+                                    }}
                                   />
                                 </div>
                               )
                             })}
                           </div>
-                          <div className={`mt-2 grid gap-3 text-center sm:gap-6 ${colsClass}`}>
+
+                          <div
+                            className="h-[2px] w-full"
+                            style={{
+                              backgroundColor: theme.isDark
+                                ? 'rgba(255,255,255,0.14)'
+                                : '#E5E7EB',
+                            }}
+                          />
+
+                          <div className={`mt-3 grid gap-4 px-2 text-center sm:gap-10 sm:px-6 ${colsClass}`}>
                             {labels.map((opt, i) => {
                               const count = view.question?.counts?.[i] ?? 0
                               const pct =
@@ -2752,13 +2854,13 @@ function PlayRoomInner() {
                               return (
                                 <div key={opt} className="min-w-0">
                                   <p
-                                    className={`truncate text-xs font-extrabold sm:text-sm ${
-                                      isCorrect ? 'text-[#0F9D7A]' : ''
+                                    className={`truncate text-xs font-bold sm:text-sm ${
+                                      isCorrect ? 'text-[#00A88F]' : 'opacity-50'
                                     }`}
                                   >
                                     {opt}
                                   </p>
-                                  <p className="text-[11px] font-semibold opacity-70 tabular-nums">
+                                  <p className="text-[11px] font-semibold opacity-55 tabular-nums">
                                     {pct}%
                                   </p>
                                 </div>
@@ -2769,19 +2871,45 @@ function PlayRoomInner() {
                       )
                     })()}
                   </div>
+                ) : (
+                  <div className="my-8 text-center">
+                    <p className="text-xs font-bold tracking-wider text-[#00A88F] uppercase">
+                      Correct Answer
+                    </p>
+                    <p className="mt-1 text-3xl font-extrabold sm:text-4xl">
+                      {view.question.answer !== null
+                        ? view.question.options[view.question.answer]
+                        : ''}
+                    </p>
+                  </div>
                 )}
 
-                <div
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5"
-                  style={themeCardStyle}
-                >
+                {view.question.context && (
+                  <p
+                    className={`mx-auto max-w-2xl text-center text-xs leading-relaxed sm:text-sm ${
+                      theme.isDark ? 'text-[#CBD5E1]' : 'text-[#475467]'
+                    }`}
+                  >
+                    <strong className="text-[#00A88F]">
+                      {view.question.answer !== null
+                        ? `${view.question.options[view.question.answer]}: `
+                        : 'Insight: '}
+                    </strong>
+                    {view.question.context}
+                  </p>
+                )}
+
+                {/* Understated Controls Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex flex-wrap gap-1.5">
                     {FLAT_REACTIONS.map(r => (
                       <button
                         key={r.id}
                         type="button"
                         onClick={() => sendReaction(r.id)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E7EC] bg-[#FAF9F6] hover:scale-110"
+                        className={`flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:scale-110 ${
+                          theme.isDark ? 'bg-white/10' : 'bg-[#F7F7F5]'
+                        }`}
                         style={{ color: r.color }}
                       >
                         <FlatReactionIcon id={r.id} className="h-4 w-4" />
@@ -2790,7 +2918,13 @@ function PlayRoomInner() {
                   </div>
 
                   {view.settings.autoAdvance !== false && autoCountdown !== null && (
-                    <span className="inline-flex items-center rounded-full border border-[#BFDBFE] bg-[#EEF4FF] px-3 py-1 text-[11px] font-extrabold text-[#196CFF] tabular-nums">
+                    <span
+                      className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold tabular-nums ${
+                        theme.isDark
+                          ? 'bg-[#3B66F5]/20 text-[#93C5FD]'
+                          : 'bg-[#EEF4FF] text-[#3B66F5]'
+                      }`}
+                    >
                       {autoPaused
                         ? 'Auto-advance paused'
                         : `${
@@ -2809,7 +2943,11 @@ function PlayRoomInner() {
                         <button
                           type="button"
                           onClick={() => setAutoPaused(p => !p)}
-                          className="rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] px-3 py-2 text-xs font-bold text-[#196CFF]"
+                          className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                            theme.isDark
+                              ? 'bg-white/10 text-white'
+                              : 'bg-[#EEF4FF] text-[#3B66F5]'
+                          }`}
                         >
                           {autoPaused ? 'Resume' : 'Pause'}
                         </button>
@@ -2818,7 +2956,11 @@ function PlayRoomInner() {
                         type="button"
                         disabled={busy}
                         onClick={handlePrev}
-                        className="rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold text-[#101828] sm:px-4"
+                        className={`rounded-full border px-3.5 py-1.5 text-xs font-bold ${
+                          theme.isDark
+                            ? 'border-white/15 bg-white/8 text-white'
+                            : 'border-[#E5E7EB] bg-white text-[#101828]'
+                        }`}
                       >
                         ← Prev
                       </button>
@@ -2826,7 +2968,7 @@ function PlayRoomInner() {
                         type="button"
                         disabled={busy}
                         onClick={handleNext}
-                        className="btn-slide flex items-center gap-1.5 rounded-xl bg-[#101828] px-5 py-2 text-xs font-extrabold text-white sm:text-sm"
+                        className="btn-slide flex items-center gap-1.5 rounded-full bg-[#3B66F5] px-5 py-1.5 text-xs font-extrabold text-white sm:text-sm"
                       >
                         <span>
                           {view.q + 1 >= view.total
