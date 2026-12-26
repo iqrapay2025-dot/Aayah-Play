@@ -1,0 +1,578 @@
+import { fetchPostHogHistoricalMetrics } from '@/lib/analytics/posthog-query'
+import { getStore } from '@/lib/game/store'
+
+export type RecentSessionEntry = {
+  code: string
+  title: string
+  format: string
+  questionCount: number
+  playersJoined: number
+  answersSubmitted: number
+  createdAt: number
+  status: 'live' | 'completed' | 'ended'
+}
+
+export type RecentEventEntry = {
+  id: string
+  type: 'visit' | 'room_created' | 'player_joined' | 'answer' | 'game_finished' | 'deck_generated'
+  label: string
+  detail: string
+  at: number
+}
+
+export type DailyMetricPoint = {
+  date: string
+  label: string
+  visitors: number
+  pageViews: number
+  roomsCreated: number
+  playersJoined: number
+  answersSubmitted: number
+}
+
+export type BreakdownItem = {
+  key: string
+  label: string
+  count: number
+  pct: number
+}
+
+export type AdminDashboardData = {
+  generatedAt: number
+  source: {
+    posthogConfigured: boolean
+    posthogConnected: boolean
+    posthogSince: string | null
+    posthogError: string | null
+  }
+  totals: {
+    uniqueVisitors: number
+    pageViews: number
+    roomsCreated: number
+    playersJoined: number
+    answersSubmitted: number
+    correctAnswers: number
+    accuracyPct: number
+    gamesCompleted: number
+    decksGenerated: number
+    chatMessages: number
+    reactionsSent: number
+    avgPlayersPerSession: number
+    liveRoomsNow: number
+  }
+  today: {
+    date: string
+    visitors: number
+    pageViews: number
+    roomsCreated: number
+    playersJoined: number
+    answersSubmitted: number
+  }
+  daily: DailyMetricPoint[]
+  topPages: BreakdownItem[]
+  topModes: BreakdownItem[]
+  topCategories: BreakdownItem[]
+  formats: BreakdownItem[]
+  recentSessions: RecentSessionEntry[]
+  recentEvents: RecentEventEntry[]
+}
+
+const KEYS = {
+  totals: 'stats:totals',
+  visitors: 'stats:visitors',
+  pages: 'stats:pages',
+  modes: 'stats:modes',
+  categories: 'stats:categories',
+  formats: 'stats:formats',
+  recentSessions: 'stats:recent_sessions',
+  recentEvents: 'stats:recent_events',
+  daily: (date: string) => `stats:daily:${date}`,
+  dailyVisitors: (date: string) => `stats:daily_visitors:${date}`,
+}
+
+const MAX_RECENT_SESSIONS = 40
+const MAX_RECENT_EVENTS = 50
+const DAILY_SERIES_DAYS = 14
+
+function todayKey(now = Date.now()): string {
+  return new Date(now).toISOString().slice(0, 10)
+}
+
+function normalizePath(rawPath: string): string {
+  const cleaned = String(rawPath || '/').split('?')[0].split('#')[0].trim()
+  if (!cleaned.startsWith('/')) return '/'
+  if (cleaned.startsWith('/play/')) return '/play/[code]'
+  return cleaned.slice(0, 80) || '/'
+}
+
+function formatLabelFromSettings(maxPlayers: number, teamMode: boolean): string {
+  if (maxPlayers === 2) return '1v1'
+  if (maxPlayers === 4 && teamMode) return '2v2'
+  if (maxPlayers === 6 && teamMode) return '3v3'
+  if (maxPlayers === 8 && teamMode) return '4v4'
+  return teamMode ? 'Teams' : 'Open'
+}
+
+const MODE_DISPLAY_LABELS: Record<string, string> = {
+  mixed: 'Mixed (All 14)',
+  'multi-icon': 'Multi-Icon Combo',
+  'ayah-clue': 'Ayah & Meaning',
+  'audio-guess': 'Audio Recitation',
+  'fill-blank': 'Fill in the Blank',
+  'next-ayah': 'Next Ayah',
+  'makki-madani': 'Makki vs Madani',
+  'prophet-story': 'Prophet Story',
+  'order-number': 'Surah Order',
+  'odd-one-out': 'Odd One Out',
+  'verse-count': 'Count & Meaning',
+  'type-answer': 'Type Answer',
+  hadith: 'Hadith & Evidence',
+  sahabah: 'Sahabah Studies',
+  general: 'General Quiz',
+}
+
+async function appendEvent(event: Omit<RecentEventEntry, 'id' | 'at'>): Promise<void> {
+  const r = getStore()
+  const existing = (await r.get<RecentEventEntry[]>(KEYS.recentEvents)) ?? []
+  const entry: RecentEventEntry = {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    at: Date.now(),
+    ...event,
+  }
+  const next = [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, MAX_RECENT_EVENTS)
+  await r.set(KEYS.recentEvents, next)
+}
+
+export async function recordPageView(rawPath: string, rawVisitorId: string): Promise<void> {
+  try {
+    const path = normalizePath(rawPath)
+    if (path.startsWith('/admin') || path.startsWith('/api')) return
+    const visitorId = String(rawVisitorId ?? '').trim().slice(0, 64)
+    const today = todayKey()
+    const r = getStore()
+
+    const ops: Promise<unknown>[] = [
+      r.hincrby(KEYS.totals, 'pageViews', 1),
+      r.hincrby(KEYS.pages, path, 1),
+      r.hincrby(KEYS.daily(today), 'pageViews', 1),
+    ]
+
+    if (visitorId) {
+      ops.push(r.hsetnx(KEYS.visitors, visitorId, today))
+      ops.push(r.hsetnx(KEYS.dailyVisitors(today), visitorId, '1'))
+    }
+
+    await Promise.all(ops)
+
+    if (path === '/' || path === '/create' || path === '/join' || path === '/play/[code]') {
+      const nice =
+        path === '/'
+          ? 'Home'
+          : path === '/create'
+            ? 'Host a Quiz'
+            : path === '/join'
+              ? 'Join Page'
+              : 'Live Game Room'
+      await appendEvent({
+        type: 'visit',
+        label: `Visited ${nice}`,
+        detail: path,
+      })
+    }
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordRoomCreated(info: {
+  code: string
+  title: string
+  questionCount: number
+  maxPlayers: number
+  teamMode: boolean
+  teamCount: number
+}): Promise<void> {
+  try {
+    const today = todayKey()
+    const r = getStore()
+    const format = formatLabelFromSettings(info.maxPlayers, info.teamMode)
+
+    await Promise.all([
+      r.hincrby(KEYS.totals, 'roomsCreated', 1),
+      r.hincrby(KEYS.daily(today), 'roomsCreated', 1),
+      r.hincrby(KEYS.formats, format, 1),
+    ])
+
+    const existing = (await r.get<RecentSessionEntry[]>(KEYS.recentSessions)) ?? []
+    const entry: RecentSessionEntry = {
+      code: info.code,
+      title: info.title.slice(0, 80),
+      format: info.teamMode ? `${format} (${info.teamCount}T)` : format,
+      questionCount: info.questionCount,
+      playersJoined: 0,
+      answersSubmitted: 0,
+      createdAt: Date.now(),
+      status: 'live',
+    }
+    const next = [entry, ...(Array.isArray(existing) ? existing.filter(s => s.code !== info.code) : [])].slice(
+      0,
+      MAX_RECENT_SESSIONS
+    )
+    await r.set(KEYS.recentSessions, next)
+
+    await appendEvent({
+      type: 'room_created',
+      label: `Room ${info.code} created`,
+      detail: `${info.title} · ${format} · ${info.questionCount}Q`,
+    })
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordPlayerJoined(info: {
+  code: string
+  name: string
+  roomSize: number
+}): Promise<void> {
+  try {
+    const today = todayKey()
+    const r = getStore()
+
+    await Promise.all([
+      r.hincrby(KEYS.totals, 'playersJoined', 1),
+      r.hincrby(KEYS.daily(today), 'playersJoined', 1),
+    ])
+
+    const existing = (await r.get<RecentSessionEntry[]>(KEYS.recentSessions)) ?? []
+    if (Array.isArray(existing)) {
+      let changed = false
+      const next = existing.map(s => {
+        if (s.code === info.code) {
+          changed = true
+          return { ...s, playersJoined: Math.max(s.playersJoined + 1, info.roomSize) }
+        }
+        return s
+      })
+      if (changed) await r.set(KEYS.recentSessions, next)
+    }
+
+    await appendEvent({
+      type: 'player_joined',
+      label: `${info.name} joined room ${info.code}`,
+      detail: `${info.roomSize} ${info.roomSize === 1 ? 'player' : 'players'} in lobby`,
+    })
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordAnswerSubmitted(info: {
+  code: string
+  correct: boolean
+  quizType: string
+}): Promise<void> {
+  try {
+    const today = todayKey()
+    const r = getStore()
+
+    const ops: Promise<unknown>[] = [
+      r.hincrby(KEYS.totals, 'answersSubmitted', 1),
+      r.hincrby(KEYS.daily(today), 'answersSubmitted', 1),
+    ]
+    if (info.correct) {
+      ops.push(r.hincrby(KEYS.totals, 'correctAnswers', 1))
+    }
+    await Promise.all(ops)
+
+    const existing = (await r.get<RecentSessionEntry[]>(KEYS.recentSessions)) ?? []
+    if (Array.isArray(existing)) {
+      let changed = false
+      const next = existing.map(s => {
+        if (s.code === info.code) {
+          changed = true
+          return { ...s, answersSubmitted: s.answersSubmitted + 1 }
+        }
+        return s
+      })
+      if (changed) await r.set(KEYS.recentSessions, next)
+    }
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordDeckGenerated(info: {
+  mode: string
+  category: string
+  count: number
+}): Promise<void> {
+  try {
+    const r = getStore()
+    await Promise.all([
+      r.hincrby(KEYS.totals, 'decksGenerated', 1),
+      r.hincrby(KEYS.modes, info.mode || 'mixed', 1),
+      r.hincrby(KEYS.categories, info.category || 'all', 1),
+    ])
+    await appendEvent({
+      type: 'deck_generated',
+      label: `Generated ${info.count}Q deck`,
+      detail: `${MODE_DISPLAY_LABELS[info.mode] ?? info.mode} · ${info.category}`,
+    })
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordChatOrReaction(kind: 'chat' | 'react'): Promise<void> {
+  try {
+    const r = getStore()
+    await r.hincrby(KEYS.totals, kind === 'chat' ? 'chatMessages' : 'reactionsSent', 1)
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordGameFinished(code: string): Promise<void> {
+  try {
+    const r = getStore()
+    await r.hincrby(KEYS.totals, 'gamesCompleted', 1)
+
+    const existing = (await r.get<RecentSessionEntry[]>(KEYS.recentSessions)) ?? []
+    if (Array.isArray(existing)) {
+      let changed = false
+      const next = existing.map(s => {
+        if (s.code === code) {
+          changed = true
+          return { ...s, status: 'completed' as const }
+        }
+        return s
+      })
+      if (changed) await r.set(KEYS.recentSessions, next)
+    }
+
+    await appendEvent({
+      type: 'game_finished',
+      label: `Room ${code} completed`,
+      detail: 'Final winners revealed',
+    })
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordRoomClosed(code: string): Promise<void> {
+  try {
+    const r = getStore()
+    const existing = (await r.get<RecentSessionEntry[]>(KEYS.recentSessions)) ?? []
+    if (Array.isArray(existing)) {
+      let changed = false
+      const next = existing.map(s => {
+        if (s.code === code && s.status !== 'completed') {
+          changed = true
+          return { ...s, status: 'ended' as const }
+        }
+        return s
+      })
+      if (changed) await r.set(KEYS.recentSessions, next)
+    }
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+function toBreakdown(
+  raw: Record<string, string> | null,
+  labelMap?: Record<string, string>,
+  limit = 10
+): BreakdownItem[] {
+  if (!raw) return []
+  const items = Object.entries(raw)
+    .map(([key, val]) => ({
+      key,
+      label: labelMap?.[key] ?? key,
+      count: Math.max(0, Number(val) || 0),
+    }))
+    .filter(item => item.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+  const total = items.reduce((acc, i) => acc + i.count, 0)
+  return items.map(item => ({
+    ...item,
+    pct: total > 0 ? Math.round((item.count / total) * 100) : 0,
+  }))
+}
+
+export async function getAdminDashboardData(): Promise<AdminDashboardData> {
+  const r = getStore()
+  const now = Date.now()
+
+  // Build list of last 14 UTC dates (oldest -> newest)
+  const dates: string[] = []
+  for (let i = DAILY_SERIES_DAYS - 1; i >= 0; i -= 1) {
+    dates.push(new Date(now - i * 86_400_000).toISOString().slice(0, 10))
+  }
+  const today = dates[dates.length - 1]
+
+  const [
+    totalsRaw,
+    uniqueVisitors,
+    pagesRaw,
+    modesRaw,
+    categoriesRaw,
+    formatsRaw,
+    recentSessionsRaw,
+    recentEventsRaw,
+    posthogRes,
+  ] = await Promise.all([
+    r.hgetall<Record<string, string>>(KEYS.totals),
+    r.hlen(KEYS.visitors),
+    r.hgetall<Record<string, string>>(KEYS.pages),
+    r.hgetall<Record<string, string>>(KEYS.modes),
+    r.hgetall<Record<string, string>>(KEYS.categories),
+    r.hgetall<Record<string, string>>(KEYS.formats),
+    r.get<RecentSessionEntry[]>(KEYS.recentSessions),
+    r.get<RecentEventEntry[]>(KEYS.recentEvents),
+    fetchPostHogHistoricalMetrics(),
+  ])
+
+  const dailyResults = await Promise.all(
+    dates.map(async date => {
+      const [hash, visitorsCount] = await Promise.all([
+        r.hgetall<Record<string, string>>(KEYS.daily(date)),
+        r.hlen(KEYS.dailyVisitors(date)),
+      ])
+      const dObj = new Date(`${date}T00:00:00Z`)
+      const label = dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      return {
+        date,
+        label,
+        visitors: visitorsCount,
+        pageViews: Number(hash?.pageViews ?? 0) || 0,
+        roomsCreated: Number(hash?.roomsCreated ?? 0) || 0,
+        playersJoined: Number(hash?.playersJoined ?? 0) || 0,
+        answersSubmitted: Number(hash?.answersSubmitted ?? 0) || 0,
+      }
+    })
+  )
+
+  const recentSessionsInput = Array.isArray(recentSessionsRaw) ? recentSessionsRaw : []
+  // Check live status for up to 15 most recent sessions marked 'live'
+  const checkedSessions = await Promise.all(
+    recentSessionsInput.map(async (s, idx) => {
+      if (s.status !== 'live' || idx >= 15) return s
+      const room = await r.get<{ closed?: boolean; phase?: string }>(`game:${s.code}`)
+      if (!room || room.closed) {
+        return { ...s, status: 'ended' as const }
+      }
+      if (room.phase === 'finished') {
+        return { ...s, status: 'completed' as const }
+      }
+      return s
+    })
+  )
+
+  const ph = posthogRes.ok ? posthogRes.data : null
+
+  const mergedDaily = dailyResults.map(pt => {
+    const phPt = ph?.daily[pt.date]
+    if (!phPt) return pt
+    return {
+      ...pt,
+      visitors: Math.max(pt.visitors, phPt.visitors),
+      pageViews: Math.max(pt.pageViews, phPt.pageViews),
+      roomsCreated: Math.max(pt.roomsCreated, phPt.roomsCreated),
+      playersJoined: Math.max(pt.playersJoined, phPt.playersJoined),
+      answersSubmitted: Math.max(pt.answersSubmitted, phPt.answersSubmitted),
+    }
+  })
+
+  const liveRoomsNow = checkedSessions.filter(s => s.status === 'live').length
+  const mergedUniqueVisitors = Math.max(uniqueVisitors, ph?.totals.uniqueVisitors ?? 0)
+  const pageViews = Math.max(Number(totalsRaw?.pageViews ?? 0) || 0, ph?.totals.pageViews ?? 0)
+  const roomsCreated = Math.max(Number(totalsRaw?.roomsCreated ?? 0) || 0, ph?.totals.roomsCreated ?? 0)
+  const playersJoined = Math.max(Number(totalsRaw?.playersJoined ?? 0) || 0, ph?.totals.playersJoined ?? 0)
+  const answersSubmitted = Math.max(Number(totalsRaw?.answersSubmitted ?? 0) || 0, ph?.totals.answersSubmitted ?? 0)
+  const correctAnswers = Math.max(Number(totalsRaw?.correctAnswers ?? 0) || 0, ph?.totals.correctAnswers ?? 0)
+  const gamesCompleted = Math.max(Number(totalsRaw?.gamesCompleted ?? 0) || 0, ph?.totals.gamesCompleted ?? 0)
+  const decksGenerated = Math.max(Number(totalsRaw?.decksGenerated ?? 0) || 0, ph?.totals.decksGenerated ?? 0)
+  const chatMessages = Math.max(Number(totalsRaw?.chatMessages ?? 0) || 0, ph?.totals.chatMessages ?? 0)
+  const reactionsSent = Math.max(Number(totalsRaw?.reactionsSent ?? 0) || 0, ph?.totals.reactionsSent ?? 0)
+
+  const mergedPagesRaw: Record<string, string> = {}
+  for (const [k, v] of Object.entries(pagesRaw ?? {})) {
+    mergedPagesRaw[k] = String(Number(v) || 0)
+  }
+  if (ph) {
+    for (const [k, v] of Object.entries(ph.topPages)) {
+      mergedPagesRaw[k] = String(Math.max(Number(mergedPagesRaw[k] ?? 0), v))
+    }
+  }
+
+  const mergedModesRaw: Record<string, string> = {}
+  for (const [k, v] of Object.entries(modesRaw ?? {})) {
+    mergedModesRaw[k] = String(Number(v) || 0)
+  }
+  if (ph) {
+    for (const [k, v] of Object.entries(ph.topModes)) {
+      mergedModesRaw[k] = String(Math.max(Number(mergedModesRaw[k] ?? 0), v))
+    }
+  }
+
+  const todayPoint = mergedDaily[mergedDaily.length - 1] ?? {
+    date: today,
+    visitors: 0,
+    pageViews: 0,
+    roomsCreated: 0,
+    playersJoined: 0,
+    answersSubmitted: 0,
+  }
+
+  return {
+    generatedAt: now,
+    source: {
+      posthogConfigured: posthogRes.ok ? true : posthogRes.configured,
+      posthogConnected: posthogRes.ok,
+      posthogSince: ph?.since ?? null,
+      posthogError: posthogRes.ok ? null : posthogRes.error,
+    },
+    totals: {
+      uniqueVisitors: mergedUniqueVisitors,
+      pageViews,
+      roomsCreated,
+      playersJoined,
+      answersSubmitted,
+      correctAnswers,
+      accuracyPct: answersSubmitted > 0 ? Math.round((correctAnswers / answersSubmitted) * 100) : 0,
+      gamesCompleted,
+      decksGenerated,
+      chatMessages,
+      reactionsSent,
+      avgPlayersPerSession: roomsCreated > 0 ? Number((playersJoined / roomsCreated).toFixed(1)) : 0,
+      liveRoomsNow,
+    },
+    today: {
+      date: today,
+      visitors: todayPoint.visitors,
+      pageViews: todayPoint.pageViews,
+      roomsCreated: todayPoint.roomsCreated,
+      playersJoined: todayPoint.playersJoined,
+      answersSubmitted: todayPoint.answersSubmitted,
+    },
+    daily: mergedDaily,
+    topPages: toBreakdown(mergedPagesRaw, {
+      '/': 'Home',
+      '/create': 'Host a Quiz',
+      '/join': 'Join Game',
+      '/play/[code]': 'Live Game Room',
+      '/how-to-play': 'How to Play',
+      '/about': 'About',
+      '/privacy': 'Privacy',
+    }),
+    topModes: toBreakdown(mergedModesRaw, MODE_DISPLAY_LABELS),
+    topCategories: toBreakdown(categoriesRaw),
+    formats: toBreakdown(formatsRaw, undefined, 8),
+    recentSessions: checkedSessions,
+    recentEvents: Array.isArray(recentEventsRaw) ? recentEventsRaw : [],
+  }
+}

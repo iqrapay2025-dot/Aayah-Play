@@ -1,4 +1,12 @@
 import { randomInt, timingSafeEqual } from 'node:crypto'
+import {
+  recordAnswerSubmitted,
+  recordChatOrReaction,
+  recordGameFinished,
+  recordPlayerJoined,
+  recordRoomClosed,
+  recordRoomCreated,
+} from '@/lib/analytics/admin-metrics'
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
 import { QUESTIONS } from '@/lib/game/questions'
 import {
@@ -900,8 +908,20 @@ export async function POST(req: Request) {
       speed_scoring: settings.speedScoring,
       team_mode: settings.teamMode,
       team_count: settings.teamCount,
+      max_players: settings.maxPlayers,
       allow_late_join: settings.allowLateJoin,
+      auto_advance: settings.autoAdvance,
+      leaderboard_seconds: settings.leaderboardSeconds,
       theme: settings.theme,
+    })
+
+    void recordRoomCreated({
+      code,
+      title,
+      questionCount: (customQuestions ?? QUESTIONS).length,
+      maxPlayers: settings.maxPlayers,
+      teamMode: settings.teamMode,
+      teamCount: settings.teamCount,
     })
 
     return Response.json({ code, host })
@@ -942,6 +962,8 @@ export async function POST(req: Request) {
     const item: ReactionItem = { id: crypto.randomUUID(), emoji: normalizedEmoji, at: now }
     await r.set(k, { ...room, reactions: [...kept, item] }, { ex: TTL })
     invalidateRoomCache(code)
+    captureServerEvent('reaction_sent', 'room', { code, emoji: normalizedEmoji })
+    void recordChatOrReaction('react')
     return Response.json({ ok: true, reaction: item })
   }
 
@@ -998,6 +1020,12 @@ export async function POST(req: Request) {
       room_size: playerCount + 1,
     })
 
+    void recordPlayerJoined({
+      code,
+      name,
+      roomSize: playerCount + 1,
+    })
+
     return Response.json({ id, avatar, team })
   }
 
@@ -1019,6 +1047,7 @@ export async function POST(req: Request) {
       r.hdel(`${k}:answeredCount`, targetId),
     ])
     invalidateRoomCache(code)
+    captureServerEvent('player_left', targetId, { code })
     return Response.json({ ok: true })
   }
 
@@ -1042,6 +1071,8 @@ export async function POST(req: Request) {
     await r.del(...keysToDelete)
     await r.set(k, { ...room, closed: true, reactions: [] }, { ex: 60 })
     invalidateRoomCache(code)
+    captureServerEvent('room_closed', room.host, { code })
+    void recordRoomClosed(code)
     return Response.json({ ok: true })
   }
 
@@ -1062,6 +1093,10 @@ export async function POST(req: Request) {
       { ex: TTL }
     )
     invalidateRoomCache(code)
+    captureServerEvent('lobby_questions_updated', room.host, {
+      code,
+      total_questions: nextQuestions.length,
+    })
     return Response.json({ ok: true, total: nextQuestions.length })
   }
 
@@ -1143,6 +1178,12 @@ export async function POST(req: Request) {
     const kept = (room.chat ?? []).slice(-59)
     await r.set(k, { ...room, chat: [...kept, msg] }, { ex: TTL })
     invalidateRoomCache(code)
+    captureServerEvent('chat_message_sent', senderId, {
+      code,
+      is_host: isHostSender,
+      is_reply: Boolean(replyTo),
+    })
+    void recordChatOrReaction('chat')
     return Response.json({ ok: true, message: msg })
   }
 
@@ -1271,6 +1312,10 @@ export async function POST(req: Request) {
       { ex: TTL }
     )
     invalidateRoomCache(code)
+    captureServerEvent('play_again_started', room.host, {
+      code,
+      question_count: nextQuestions.length,
+    })
     return Response.json({ ok: true, usedKeysCount: combinedExclude.length })
   }
 
@@ -1378,6 +1423,7 @@ export async function POST(req: Request) {
           total_questions: roomQuestions.length,
           team_mode: settings.teamMode,
         })
+        void recordGameFinished(code)
         return Response.json({ ok: true })
       }
       if (!settings.showLeaderboard) {
@@ -1430,6 +1476,14 @@ export async function POST(req: Request) {
           { ...room, q: roomQuestions.length, phase: 'finished', revealAt: now },
           { ex: TTL }
         )
+        const totalPlayers = await r.hlen(`${k}:names`)
+        captureServerEvent('game_completed', room.host, {
+          code,
+          players: totalPlayers,
+          total_questions: roomQuestions.length,
+          team_mode: settings.teamMode,
+        })
+        void recordGameFinished(code)
         return Response.json({ ok: true })
       }
       const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
@@ -1601,6 +1655,12 @@ export async function POST(req: Request) {
       points,
       took_seconds: Number(took.toFixed(2)),
       quiz_type: q.type ?? 'classic',
+    })
+
+    void recordAnswerSubmitted({
+      code,
+      correct,
+      quizType: q.type ?? 'classic',
     })
 
     const [answeredCount, totalPlayers] = await Promise.all([

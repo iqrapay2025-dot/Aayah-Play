@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata } from 'next'
 import { Plus_Jakarta_Sans, Scheherazade_New } from 'next/font/google'
+import { PageViewTracker } from '@/components/PageViewTracker'
 import { PostHogProvider } from '@/components/PostHogProvider'
 import { ScrollToTop } from '@/components/ScrollToTop'
 import './globals.css'
@@ -110,6 +111,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         />
         <PostHogProvider>
           <ScrollToTop />
+          <PageViewTracker />
           {children}
         </PostHogProvider>
         <Analytics />

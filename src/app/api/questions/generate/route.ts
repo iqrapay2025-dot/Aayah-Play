@@ -1,3 +1,4 @@
+import { recordDeckGenerated } from '@/lib/analytics/admin-metrics'
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
 import {
   CURRENT_AFFAIRS_YEAR,
@@ -135,6 +136,7 @@ async function handleGenerate(
       year: CURRENT_AFFAIRS_YEAR,
       excluded_count: excludeKeys.length,
     })
+    void recordDeckGenerated({ mode, category: topic, count })
 
     return Response.json({
       totalSurahs: SURAHS.length,
@@ -163,6 +165,7 @@ async function handleGenerate(
       mode,
       excluded_count: excludeKeys.length,
     })
+    void recordDeckGenerated({ mode, category: topic, count })
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -189,6 +192,7 @@ async function handleGenerate(
       mode,
       excluded_count: excludeKeys.length,
     })
+    void recordDeckGenerated({ mode, category: topic, count })
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -213,6 +217,13 @@ async function handleGenerate(
     const questionKeys = blended
       .map(q => q.key)
       .filter((k): k is string => typeof k === 'string' && k.length > 0)
+    captureServerEvent('deck_generated', 'generator', {
+      count,
+      category,
+      mode,
+      excluded_count: excludeKeys.length,
+    })
+    void recordDeckGenerated({ mode, category, count })
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -230,6 +241,14 @@ async function handleGenerate(
     const questionKeys = gList
       .map(q => q.key)
       .filter((k): k is string => typeof k === 'string' && k.length > 0)
+    captureServerEvent('deck_generated', 'generator', {
+      count,
+      category,
+      mode,
+      year: CURRENT_AFFAIRS_YEAR,
+      excluded_count: excludeKeys.length,
+    })
+    void recordDeckGenerated({ mode, category, count })
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -328,6 +347,7 @@ async function handleGenerate(
     external_sync: source === 'alquran',
     excluded_count: excludeKeys.length,
   })
+  void recordDeckGenerated({ mode, category, count })
 
   return Response.json({
     totalSurahs: sourceList.length,

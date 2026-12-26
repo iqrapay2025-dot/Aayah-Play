@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { PlayerAvatar } from '@/components/Avatars'
+import { trackEvent } from '@/lib/analytics/client'
 
 export type ChatReplyRef = {
   id: string
@@ -294,7 +295,13 @@ export function RoomChat({
           </span>
           <button
             type="button"
-            onClick={() => setIsFullscreen(prev => !prev)}
+            onClick={() =>
+              setIsFullscreen(prev => {
+                const next = !prev
+                trackEvent('chat_fullscreen_toggled', { open: next })
+                return next
+              })
+            }
             className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
               isDark
                 ? 'border-white/15 bg-white/10 text-white hover:bg-white/15'

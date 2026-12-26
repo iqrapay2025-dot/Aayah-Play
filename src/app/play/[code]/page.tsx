@@ -30,6 +30,7 @@ import {
 } from '@/components/MentimeterWinners'
 import { Navbar } from '@/components/Navbar'
 import { ChatMessage, RoomChat } from '@/components/RoomChat'
+import { trackEvent } from '@/lib/analytics/client'
 import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import {
   RoomSession,
@@ -943,6 +944,7 @@ function PlayRoomInner() {
       setSession(nextSession)
       setShowHostJoin(false)
       setHostJoinName('')
+      trackEvent('host_joined_as_player', { code: rawCode })
       await fetchState()
     } finally {
       setHostJoinBusy(false)

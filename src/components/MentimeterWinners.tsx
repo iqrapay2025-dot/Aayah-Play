@@ -10,6 +10,7 @@ import {
   LeaderboardEntry,
   TeamLeaderboardEntry,
 } from '@/components/MentimeterLeaderboard'
+import { trackEvent } from '@/lib/analytics/client'
 import { PresenterTheme } from '@/lib/game/themes'
 
 export type RoomStats = {
@@ -423,6 +424,11 @@ export function MentimeterWinners({
           files: [file],
         })
         setCardStatus('Shared!')
+        trackEvent('result_card_shared', {
+          code,
+          rank: targetRank,
+          method: 'share',
+        })
       } else {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -433,6 +439,11 @@ export function MentimeterWinners({
         a.remove()
         URL.revokeObjectURL(url)
         setCardStatus('Card Saved!')
+        trackEvent('result_card_shared', {
+          code,
+          rank: targetRank,
+          method: 'download',
+        })
       }
       setTimeout(() => setCardStatus(''), 2500)
     } catch {
@@ -471,6 +482,7 @@ export function MentimeterWinners({
   }
 
   const exportCsv = () => {
+    trackEvent('results_csv_exported', { code, player_count: board.length })
     const header = [
       'Rank',
       'Player',
