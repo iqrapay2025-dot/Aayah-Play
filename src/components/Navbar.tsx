@@ -26,6 +26,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false)
   const [drawerCode, setDrawerCode] = useState('')
 
   useEffect(() => {
@@ -33,9 +34,12 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
   }, [pathname])
 
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen && !confirmEndOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        setConfirmEndOpen(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
@@ -43,7 +47,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
       window.removeEventListener('keydown', onKey)
       document.body.style.overflow = ''
     }
-  }, [menuOpen])
+  }, [menuOpen, confirmEndOpen])
 
   const handleDrawerJoin = (e: React.FormEvent) => {
     e.preventDefault()
@@ -126,6 +130,14 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
                   Host a Game
                 </Link>
               </>
+            ) : isHost ? (
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(true)}
+                className="btn-slide rounded-full border border-[#E85D75]/40 bg-[#FFF1F1] px-2.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap text-[#B42318] transition-colors hover:border-[#E85D75] hover:bg-[#E85D75] hover:text-white sm:px-4 sm:py-2 sm:text-sm"
+              >
+                End Quiz Session
+              </button>
             ) : (
               <button
                 type="button"
@@ -279,6 +291,70 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
           </div>
         </aside>
       </div>
+
+      {/* Host End Quiz Session Confirmation Modal */}
+      {confirmEndOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="end-session-modal-title"
+          onClick={e => {
+            if (e.target === e.currentTarget) setConfirmEndOpen(false)
+          }}
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-[#E4E7EC] bg-white p-6 shadow-[0_28px_70px_-28px_rgba(16,24,40,0.4)] sm:p-7">
+            <div className="flex items-center gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFF1F1] text-[#B42318]">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v4" />
+                  <path d="M12 16h.01" />
+                </svg>
+              </span>
+              <h2
+                id="end-session-modal-title"
+                className="text-xl font-extrabold tracking-[-0.025em] text-[#101828]"
+              >
+                Are you sure?
+              </h2>
+            </div>
+
+            <p className="mt-3 text-sm leading-relaxed text-[#475467]">
+              Ending this quiz session will close the room for all connected players.
+            </p>
+
+            <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(false)}
+                className="rounded-full border border-[#E4E7EC] bg-white px-5 py-2.5 text-sm font-bold text-[#101828] transition-colors hover:border-[#3B66F5]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmEndOpen(false)
+                  onLeave?.()
+                }}
+                className="btn-slide rounded-full bg-[#E85D75] px-5 py-2.5 text-sm font-extrabold text-white transition-colors hover:bg-[#D92D20]"
+              >
+                End Quiz Session
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
