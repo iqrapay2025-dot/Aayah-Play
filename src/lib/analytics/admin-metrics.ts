@@ -78,6 +78,7 @@ export type AdminDashboardData = {
   topPages: BreakdownItem[]
   topModes: BreakdownItem[]
   topCategories: BreakdownItem[]
+  topCountries: BreakdownItem[]
   formats: BreakdownItem[]
   recentSessions: RecentSessionEntry[]
   recentEvents: RecentEventEntry[]
@@ -89,11 +90,14 @@ const KEYS = {
   pages: 'stats:pages',
   modes: 'stats:modes',
   categories: 'stats:categories',
+  countries: 'stats:countries',
+  visitorCountry: 'stats:visitor_country',
   formats: 'stats:formats',
   recentSessions: 'stats:recent_sessions',
   recentEvents: 'stats:recent_events',
   daily: (date: string) => `stats:daily:${date}`,
   dailyVisitors: (date: string) => `stats:daily_visitors:${date}`,
+  dailyCountries: (date: string) => `stats:daily_countries:${date}`,
 }
 
 const MAX_RECENT_SESSIONS = 40
@@ -102,6 +106,33 @@ const DAILY_SERIES_DAYS = 14
 
 function todayKey(now = Date.now()): string {
   return new Date(now).toISOString().slice(0, 10)
+}
+
+function normalizeCountryCode(raw?: string | null): string | null {
+  const cc = String(raw ?? '').trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(cc) || cc === 'XX' || cc === 'T1' || cc === 'ZZ') return null
+  return cc
+}
+
+let regionDisplayNames: Intl.DisplayNames | null | undefined
+
+function getCountryDisplayName(code: string): string {
+  const cc = code.toUpperCase()
+  if (regionDisplayNames === undefined) {
+    try {
+      regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' })
+    } catch {
+      regionDisplayNames = null
+    }
+  }
+  if (regionDisplayNames) {
+    try {
+      return regionDisplayNames.of(cc) ?? cc
+    } catch {
+      return cc
+    }
+  }
+  return cc
 }
 
 function normalizePath(rawPath: string): string {
@@ -149,11 +180,16 @@ async function appendEvent(event: Omit<RecentEventEntry, 'id' | 'at'>): Promise<
   await r.set(KEYS.recentEvents, next)
 }
 
-export async function recordPageView(rawPath: string, rawVisitorId: string): Promise<void> {
+export async function recordPageView(
+  rawPath: string,
+  rawVisitorId: string,
+  rawCountryCode?: string | null
+): Promise<void> {
   try {
     const path = normalizePath(rawPath)
     if (path.startsWith('/admin') || path.startsWith('/api')) return
     const visitorId = String(rawVisitorId ?? '').trim().slice(0, 64)
+    const countryCode = normalizeCountryCode(rawCountryCode)
     const today = todayKey()
     const r = getStore()
 
@@ -164,11 +200,36 @@ export async function recordPageView(rawPath: string, rawVisitorId: string): Pro
     ]
 
     if (visitorId) {
+      const isNewDailyVisitorPromise = r.hsetnx(KEYS.dailyVisitors(today), visitorId, '1')
+      const isNewVisitorCountryPromise = countryCode
+        ? r.hsetnx(KEYS.visitorCountry, visitorId, countryCode)
+        : Promise.resolve(0)
       ops.push(r.hsetnx(KEYS.visitors, visitorId, today))
-      ops.push(r.hsetnx(KEYS.dailyVisitors(today), visitorId, '1'))
-    }
+      ops.push(isNewDailyVisitorPromise)
+      ops.push(isNewVisitorCountryPromise)
+      await Promise.all(ops)
 
-    await Promise.all(ops)
+      if (countryCode) {
+        const [isNewDaily, isNewAllTimeCountry] = await Promise.all([
+          isNewDailyVisitorPromise,
+          isNewVisitorCountryPromise,
+        ])
+        const countryOps: Promise<unknown>[] = []
+        if (isNewAllTimeCountry === 1) {
+          countryOps.push(r.hincrby(KEYS.countries, countryCode, 1))
+        }
+        if (isNewDaily === 1) {
+          countryOps.push(r.hincrby(KEYS.dailyCountries(today), countryCode, 1))
+        }
+        if (countryOps.length > 0) await Promise.all(countryOps)
+      }
+    } else {
+      if (countryCode) {
+        ops.push(r.hincrby(KEYS.countries, countryCode, 1))
+        ops.push(r.hincrby(KEYS.dailyCountries(today), countryCode, 1))
+      }
+      await Promise.all(ops)
+    }
 
     if (path === '/' || path === '/create' || path === '/join' || path === '/play/[code]') {
       const nice =
@@ -423,6 +484,7 @@ export async function getAdminDashboardData(
     pagesRaw,
     modesRaw,
     categoriesRaw,
+    countriesRaw,
     formatsRaw,
     recentSessionsRaw,
     recentEventsRaw,
@@ -433,6 +495,7 @@ export async function getAdminDashboardData(
     r.hgetall<Record<string, string>>(KEYS.pages),
     r.hgetall<Record<string, string>>(KEYS.modes),
     r.hgetall<Record<string, string>>(KEYS.categories),
+    r.hgetall<Record<string, string>>(KEYS.countries),
     r.hgetall<Record<string, string>>(KEYS.formats),
     r.get<RecentSessionEntry[]>(KEYS.recentSessions),
     r.get<RecentEventEntry[]>(KEYS.recentEvents),
@@ -464,26 +527,34 @@ export async function getAdminDashboardData(
     }
   }
 
-  const dailyResults = await Promise.all(
+  const includeDailyCountries = dates.length <= 31
+  const dailyResultsWithCountries = await Promise.all(
     dates.map(async date => {
-      const [hash, visitorsCount] = await Promise.all([
+      const [hash, visitorsCount, dayCountries] = await Promise.all([
         r.hgetall<Record<string, string>>(KEYS.daily(date)),
         r.hlen(KEYS.dailyVisitors(date)),
+        includeDailyCountries
+          ? r.hgetall<Record<string, string>>(KEYS.dailyCountries(date))
+          : Promise.resolve(null),
       ])
       const phPt = ph?.daily[date]
       const dObj = new Date(`${date}T00:00:00Z`)
       const label = dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
       return {
-        date,
-        label,
-        visitors: Math.max(visitorsCount, phPt?.visitors ?? 0),
-        pageViews: Math.max(Number(hash?.pageViews ?? 0) || 0, phPt?.pageViews ?? 0),
-        roomsCreated: Math.max(Number(hash?.roomsCreated ?? 0) || 0, phPt?.roomsCreated ?? 0),
-        playersJoined: Math.max(Number(hash?.playersJoined ?? 0) || 0, phPt?.playersJoined ?? 0),
-        answersSubmitted: Math.max(Number(hash?.answersSubmitted ?? 0) || 0, phPt?.answersSubmitted ?? 0),
+        point: {
+          date,
+          label,
+          visitors: Math.max(visitorsCount, phPt?.visitors ?? 0),
+          pageViews: Math.max(Number(hash?.pageViews ?? 0) || 0, phPt?.pageViews ?? 0),
+          roomsCreated: Math.max(Number(hash?.roomsCreated ?? 0) || 0, phPt?.roomsCreated ?? 0),
+          playersJoined: Math.max(Number(hash?.playersJoined ?? 0) || 0, phPt?.playersJoined ?? 0),
+          answersSubmitted: Math.max(Number(hash?.answersSubmitted ?? 0) || 0, phPt?.answersSubmitted ?? 0),
+        },
+        dayCountries,
       }
     })
   )
+  const dailyResults = dailyResultsWithCountries.map(d => d.point)
 
   const recentSessionsInput = Array.isArray(recentSessionsRaw) ? recentSessionsRaw : []
   // Check live status for up to 15 most recent sessions marked 'live'
@@ -579,6 +650,38 @@ export async function getAdminDashboardData(
     }
   }
 
+  const mergedCountriesRaw: Record<string, string> = {}
+  if (includeDailyCountries) {
+    for (const d of dailyResultsWithCountries) {
+      if (!d.dayCountries) continue
+      for (const [k, v] of Object.entries(d.dayCountries)) {
+        const cc = normalizeCountryCode(k)
+        if (!cc) continue
+        mergedCountriesRaw[cc] = String((Number(mergedCountriesRaw[cc] ?? 0) || 0) + (Number(v) || 0))
+      }
+    }
+    if (Object.keys(mergedCountriesRaw).length === 0 && !ph) {
+      for (const [k, v] of Object.entries(countriesRaw ?? {})) {
+        const cc = normalizeCountryCode(k)
+        if (!cc) continue
+        mergedCountriesRaw[cc] = String(Number(v) || 0)
+      }
+    }
+  } else {
+    for (const [k, v] of Object.entries(countriesRaw ?? {})) {
+      const cc = normalizeCountryCode(k)
+      if (!cc) continue
+      mergedCountriesRaw[cc] = String(Number(v) || 0)
+    }
+  }
+  if (ph) {
+    for (const [k, v] of Object.entries(ph.topCountries)) {
+      const cc = normalizeCountryCode(k)
+      if (!cc) continue
+      mergedCountriesRaw[cc] = String(Math.max(Number(mergedCountriesRaw[cc] ?? 0) || 0, v))
+    }
+  }
+
   return {
     generatedAt: now,
     range,
@@ -624,6 +727,10 @@ export async function getAdminDashboardData(
     }),
     topModes: toBreakdown(mergedModesRaw, MODE_DISPLAY_LABELS),
     topCategories: toBreakdown(categoriesRaw),
+    topCountries: toBreakdown(mergedCountriesRaw, undefined, 12).map(item => ({
+      ...item,
+      label: getCountryDisplayName(item.key),
+    })),
     formats: toBreakdown(formatsRaw, undefined, 8),
     recentSessions: checkedSessions,
     recentEvents: Array.isArray(recentEventsRaw) ? recentEventsRaw : [],

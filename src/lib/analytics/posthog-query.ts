@@ -71,6 +71,7 @@ export type PostHogHistoricalMetrics = {
   daily: Record<string, PostHogDailyRow>
   topPages: Record<string, number>
   topModes: Record<string, number>
+  topCountries: Record<string, number>
 }
 
 export type PostHogQueryResult =
@@ -252,6 +253,21 @@ export async function fetchPostHogHistoricalMetrics(
         ORDER BY c DESC
         LIMIT 20`
       ),
+      // Top countries for selected range
+      runHogQL(
+        cfg,
+        `SELECT
+          upper(toString(properties.$geoip_country_code)) AS cc,
+          count(DISTINCT distinct_id) AS c
+        FROM events
+        WHERE ${rangeWhere}
+          AND event = '$pageview'
+          AND properties.$geoip_country_code IS NOT NULL
+          AND toString(properties.$geoip_country_code) != ''
+        GROUP BY cc
+        ORDER BY c DESC
+        LIMIT 30`
+      ),
     ]
 
     if (range !== 'all') {
@@ -281,7 +297,8 @@ export async function fetchPostHogHistoricalMetrics(
     const dailyRows = results[1] ?? []
     const pageRows = results[2] ?? []
     const modeRows = results[3] ?? []
-    const rangeRows = results[4]
+    const countryRows = results[4] ?? []
+    const rangeRows = results[5]
 
     const row = totalsRows[0] ?? []
     const rawSince = row[0] ? String(row[0]).slice(0, 10) : null
@@ -318,6 +335,14 @@ export async function fetchPostHogHistoricalMetrics(
       topModes[mode] = Number(r[1] ?? 0) || 0
     }
 
+    const topCountries: Record<string, number> = {}
+    for (const r of countryRows) {
+      const cc = String(r[0] ?? '').trim().toUpperCase()
+      if (!/^[A-Z]{2}$/.test(cc) || cc === 'XX' || cc === 'T1' || cc === 'ZZ') continue
+      const count = Number(r[1] ?? 0) || 0
+      if (count > 0) topCountries[cc] = (topCountries[cc] ?? 0) + count
+    }
+
     const result: PostHogQueryResult = {
       ok: true,
       data: {
@@ -327,6 +352,7 @@ export async function fetchPostHogHistoricalMetrics(
         daily,
         topPages,
         topModes,
+        topCountries,
       },
     }
     rangeCache.set(range, { at: Date.now(), result })

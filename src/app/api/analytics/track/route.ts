@@ -20,6 +20,11 @@ export async function POST(req: Request) {
     return Response.json({ ok: true })
   }
 
-  await recordPageView(rawPath, visitorId)
+  const countryCode =
+    req.headers.get('x-vercel-ip-country') ??
+    req.headers.get('cf-ipcountry') ??
+    req.headers.get('x-country-code')
+
+  await recordPageView(rawPath, visitorId, countryCode)
   return Response.json({ ok: true })
 }

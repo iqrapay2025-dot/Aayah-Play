@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { AdminShareCardModal } from '@/components/AdminShareCardModal'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import type { AdminDashboardData, DailyMetricPoint } from '@/lib/analytics/admin-metrics'
 import { ADMIN_DATE_RANGES, type AdminDateRange } from '@/lib/analytics/posthog-query'
@@ -76,6 +77,7 @@ export function AdminDashboardClient() {
   const [metricTab, setMetricTab] = useState<MetricTab>('visitors')
   const [copiedPitch, setCopiedPitch] = useState(false)
   const [hideSourceBanner, setHideSourceBanner] = useState(false)
+  const [showShareCard, setShowShareCard] = useState(false)
 
   const fetchStats = useCallback(
     async (targetRange?: AdminDateRange) => {
@@ -180,6 +182,14 @@ export function AdminDashboardClient() {
       `• Questions Answered: ${t.answersSubmitted.toLocaleString()} (${t.accuracyPct}% accuracy)`,
       `• Decks Generated: ${t.decksGenerated.toLocaleString()} across 14 quiz modes`,
       `• Engagement: ${t.chatMessages.toLocaleString()} chat messages · ${t.reactionsSent.toLocaleString()} live reactions`,
+      ...(data.topCountries.length > 0
+        ? [
+            `• Countries Reached: ${data.topCountries.length} (${data.topCountries
+              .slice(0, 4)
+              .map(c => `${c.label} ${c.pct}%`)
+              .join(', ')})`,
+          ]
+        : []),
       `Updated: ${new Date(data.generatedAt).toLocaleString()}`,
     ].join('\n')
     try {
@@ -216,6 +226,15 @@ export function AdminDashboardClient() {
           .map(escapeCsv)
           .join(',')
       ),
+      ...(data.topCountries.length > 0
+        ? [
+            '',
+            ['CountryCode', 'Country', 'Visitors', 'SharePct'].join(','),
+            ...data.topCountries.map(c =>
+              [c.key, c.label, c.count, c.pct].map(escapeCsv).join(',')
+            ),
+          ]
+        : []),
     ]
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -538,6 +557,19 @@ export function AdminDashboardClient() {
             >
               {copiedPitch ? 'Copied Summary!' : 'Copy Summary'}
             </button>
+            <button
+              type="button"
+              disabled={!data}
+              onClick={() => setShowShareCard(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#3B66F5] px-3.5 py-1.5 text-xs font-extrabold text-white transition-colors hover:bg-[#2E55DC] disabled:opacity-50"
+            >
+              <FlatIcon className="h-3.5 w-3.5">
+                <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                <circle cx="8.5" cy="9.5" r="1.5" />
+                <path d="M21 15l-4.5-4.5L7 20" />
+              </FlatIcon>
+              Share Card
+            </button>
             {!pitchView && (
               <button
                 type="button"
@@ -841,8 +873,8 @@ export function AdminDashboardClient() {
           </div>
         </section>
 
-        {/* 3 Mentimeter Racing Horizontal Bar Breakdown Cards */}
-        <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {/* 4 Usage Breakdown Cards (2x2 Grid) */}
+        <section className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {/* Top Quiz Modes */}
           <div className="rounded-3xl border border-[#E4E7EC] bg-white p-6">
             <div className="flex items-start justify-between gap-2">
@@ -1005,6 +1037,62 @@ export function AdminDashboardClient() {
               )}
             </div>
           </div>
+
+          {/* User Countries */}
+          <div className="rounded-3xl border border-[#E4E7EC] bg-white p-6">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold tracking-[-0.02em] text-[#101828]">
+                  User Countries
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-[#667085]">
+                  {(data?.topCountries ?? []).length > 0
+                    ? `${data!.topCountries.length} ${data!.topCountries.length === 1 ? 'country' : 'countries'} reached`
+                    : 'Detected automatically via Vercel Geo & PostHog'}
+                </p>
+              </div>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#D1FAE5] text-[#00A88F]">
+                <FlatIcon className="h-4 w-4">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18" />
+                  <path d="M12 3a13.5 13.5 0 0 1 0 18a13.5 13.5 0 0 1 0-18z" />
+                </FlatIcon>
+              </span>
+            </div>
+
+            <div className="mt-5 space-y-3.5">
+              {(data?.topCountries ?? []).length === 0 ? (
+                <p className="py-6 text-center text-xs font-medium text-[#667085]">
+                  No country data yet — locations appear automatically as visitors access the live site.
+                </p>
+              ) : (
+                (data?.topCountries ?? []).slice(0, 8).map((item, idx) => (
+                  <div key={item.key}>
+                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 rounded-md bg-[#F4F1EA] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#475467]">
+                          {item.key}
+                        </span>
+                        <span className="truncate text-[#101828]">{item.label}</span>
+                      </span>
+                      <span className="shrink-0 text-[#475467] tabular-nums">
+                        {item.count.toLocaleString()} · {item.pct}%
+                      </span>
+                    </div>
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-[#F4F1EA]">
+                      <div
+                        className="bar-animate h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(5, item.pct)}%`,
+                          backgroundColor: MENTI_PALETTE[(idx + 2) % MENTI_PALETTE.length],
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </section>
 
         {/* Editorial Recent Sessions Table */}
@@ -1158,6 +1246,15 @@ export function AdminDashboardClient() {
           </section>
         )}
       </main>
+
+      {data && (
+        <AdminShareCardModal
+          open={showShareCard}
+          onClose={() => setShowShareCard(false)}
+          data={data}
+          range={range}
+        />
+      )}
     </div>
   )
 }
