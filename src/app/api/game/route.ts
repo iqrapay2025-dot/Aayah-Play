@@ -50,6 +50,7 @@ export type ChatMessage = {
   senderId: string
   name: string
   isHost: boolean
+  avatar?: string
   text: string
   at: number
   replyTo?: ChatReplyRef
@@ -130,7 +131,7 @@ const DEFAULT_SETTINGS: RoomSettings = {
   showLeaderboard: true,
   teamMode: false,
   teamCount: 2,
-  maxPlayers: 50,
+  maxPlayers: 200,
   allowLateJoin: true,
   theme: 'alabaster',
   hideResults: false,
@@ -158,10 +159,10 @@ const clampTeamCount = (raw: unknown, fallback = 2): number => {
   return Math.min(TEAMS.length, n)
 }
 
-const clampMaxPlayers = (raw: unknown, fallback = 50): number => {
+const clampMaxPlayers = (raw: unknown, fallback = 200): number => {
   const n = Math.floor(Number(raw))
   if (!Number.isFinite(n) || n < 2) return fallback
-  return Math.min(50, n)
+  return Math.min(200, n)
 }
 
 const questionKeyOf = (q: QuizQuestion | undefined): string | null => {
@@ -236,7 +237,7 @@ const getRoomSettings = (room: Room): RoomSettings => ({
   showLeaderboard: room.settings?.showLeaderboard !== false,
   teamMode: room.settings?.teamMode === true,
   teamCount: clampTeamCount(room.settings?.teamCount, 2),
-  maxPlayers: clampMaxPlayers(room.settings?.maxPlayers, 50),
+  maxPlayers: clampMaxPlayers(room.settings?.maxPlayers, 200),
   allowLateJoin: room.settings?.allowLateJoin !== false,
   theme: isValidTheme(room.settings?.theme) ? room.settings.theme : 'alabaster',
   hideResults: room.settings?.hideResults === true,
@@ -931,7 +932,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'react') {
-    const rl = await checkRateLimit(req, 'game_react', 60, 60)
+    const rl = await checkRateLimit(req, 'game_react', 200, 60)
     if (!rl.allowed) return bad('Slow down with reactions for a moment.', 429)
 
     const normalizedEmoji = VALID_REACTIONS.get(String(b.emoji ?? '').trim())
@@ -945,7 +946,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'join') {
-    const rl = await checkRateLimit(req, 'game_join', 60, 600)
+    const rl = await checkRateLimit(req, 'game_join', 250, 600)
     if (!rl.allowed) return bad('Too many join attempts. Please wait briefly.', 429)
 
     const name = stripControlChars(String(b.name ?? '')).trim().slice(0, 20)
@@ -1001,7 +1002,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'leave') {
-    const rl = await checkRateLimit(req, 'game_join', 60, 600)
+    const rl = await checkRateLimit(req, 'game_join', 250, 600)
     if (!rl.allowed) return bad('Too many requests. Please wait briefly.', 429)
     const targetId = String(b.id ?? '').trim()
     if (!targetId) return bad('Missing player id')
@@ -1065,7 +1066,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'chat') {
-    const rl = await checkRateLimit(req, 'game_chat', 30, 60)
+    const rl = await checkRateLimit(req, 'game_chat', 120, 60)
     if (!rl.allowed) return bad('Slow down with chat messages for a moment.', 429)
     if (room.closed) return bad('This session has been ended.', 410)
     const timing = computeTiming(room, settings, roomQuestions, Date.now())
@@ -1090,29 +1091,43 @@ export async function POST(req: Request) {
 
     let senderId = ''
     let senderName = ''
+    let senderAvatar: string | undefined
     let isHostSender = false
     if (isValidHostToken(b.host, room.host)) {
       const pid = String(b.id ?? '').trim()
       if (pid) {
-        const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
+        const [players, avatarsMap] = await Promise.all([
+          r.hgetall<Record<string, string>>(`${k}:names`),
+          r.hgetall<Record<string, string>>(`${k}:avatars`),
+        ])
+        const pMap = players ?? {}
+        const aMap = avatarsMap ?? {}
         senderId = pid
-        senderName = Object.prototype.hasOwnProperty.call(players, pid)
-          ? stripControlChars(String(players[pid] ?? 'Host')).trim().slice(0, 20) || 'Host'
+        senderName = Object.prototype.hasOwnProperty.call(pMap, pid)
+          ? stripControlChars(String(pMap[pid] ?? 'Host')).trim().slice(0, 20) || 'Host'
           : 'Host'
+        senderAvatar = sanitizeAvatar(aMap[pid] ?? 'crescent')
       } else {
         senderId = 'host'
         senderName = 'Host'
+        senderAvatar = 'crescent'
       }
       isHostSender = true
     } else {
       const pid = String(b.id ?? '').trim()
       if (!pid) return bad('Join the room first to chat.', 403)
-      const players = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
-      if (!Object.prototype.hasOwnProperty.call(players, pid)) {
+      const [players, avatarsMap] = await Promise.all([
+        r.hgetall<Record<string, string>>(`${k}:names`),
+        r.hgetall<Record<string, string>>(`${k}:avatars`),
+      ])
+      const pMap = players ?? {}
+      const aMap = avatarsMap ?? {}
+      if (!Object.prototype.hasOwnProperty.call(pMap, pid)) {
         return bad('Join the room first to chat.', 403)
       }
       senderId = pid
-      senderName = stripControlChars(String(players[pid] ?? 'Player')).trim().slice(0, 20) || 'Player'
+      senderName = stripControlChars(String(pMap[pid] ?? 'Player')).trim().slice(0, 20) || 'Player'
+      senderAvatar = sanitizeAvatar(aMap[pid] ?? 'crescent')
     }
 
     const msg: ChatMessage = {
@@ -1120,6 +1135,7 @@ export async function POST(req: Request) {
       senderId,
       name: senderName,
       isHost: isHostSender,
+      ...(senderAvatar ? { avatar: senderAvatar } : {}),
       text,
       at: Date.now(),
       ...(replyTo ? { replyTo } : {}),
@@ -1497,7 +1513,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'answer') {
-    const rl = await checkRateLimit(req, 'game_answer', 60, 60)
+    const rl = await checkRateLimit(req, 'game_answer', 250, 60)
     if (!rl.allowed) return bad('Too many answer attempts. Please wait briefly.', 429)
     const q = roomQuestions[room.q]
     const now = Date.now()

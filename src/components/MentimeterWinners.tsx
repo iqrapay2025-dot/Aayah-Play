@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { PlayerAvatar } from '@/components/Avatars'
+import { ArabicAwareText } from '@/components/ArabicAwareText'
+import { PlayerAvatar, getAvatarSvgMarkup } from '@/components/Avatars'
 import { ConfettiBurst } from '@/components/ConfettiBurst'
 import { FlatCheckIcon, FlatCrownIcon, FlatFastIcon } from '@/components/FlatIcons'
 import {
@@ -39,24 +40,38 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   return s
 }
 
+function loadSvgImage(markup: string): Promise<HTMLImageElement | null> {
+  return new Promise(resolve => {
+    const img = new Image()
+    const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = encoded
+  })
+}
+
 async function generateResultCardBlob({
   title,
   rank,
   totalPlayers,
   name,
+  avatarId,
   score,
   correctCount,
   totalQuestions,
   bestStreak,
+  isDark = false,
 }: {
   title: string
   rank: number
   totalPlayers: number
   name: string
+  avatarId?: string
   score: number
   correctCount: number
   totalQuestions: number
   bestStreak: number
+  isDark?: boolean
 }): Promise<Blob | null> {
   if (typeof document === 'undefined') return null
   const W = 1200
@@ -81,110 +96,228 @@ async function generateResultCardBlob({
     ctx.closePath()
   }
 
-  // Deep cobalt gradient backdrop
-  const grad = ctx.createLinearGradient(0, 0, W, H)
-  grad.addColorStop(0, '#0B2A6F')
-  grad.addColorStop(0.55, '#196CFF')
-  grad.addColorStop(1, '#0F9D7A')
-  ctx.fillStyle = grad
+  const rTop = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.lineTo(x + w - r, y)
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+    ctx.lineTo(x + w, y + h)
+    ctx.lineTo(x, y + h)
+    ctx.lineTo(x, y + r)
+    ctx.quadraticCurveTo(x, y, x + r, y)
+    ctx.closePath()
+  }
+
+  // Scandinavian Mentimeter palette
+  const matteBg = isDark ? '#0B1220' : '#F7F7F5'
+  const cardBg = isDark ? '#11162B' : '#FFFFFF'
+  const borderCol = isDark ? 'rgba(255,255,255,0.12)' : '#E5E7EB'
+  const ink = isDark ? '#F8FAFC' : '#101828'
+  const muted = isDark ? '#CBD5E1' : '#5B6472'
+  const subtle = isDark ? '#8B97B8' : '#8C94A2'
+  const pillBg = isDark ? 'rgba(255,255,255,0.08)' : '#F4F1EA'
+  const statBg = isDark ? '#181F3A' : '#FAF9F6'
+  const fontStack = '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+
+  // Architectural podium pillar colors
+  const pillarFill =
+    rank === 1
+      ? isDark
+        ? '#4F6DF5'
+        : '#101828'
+      : rank === 2
+        ? isDark
+          ? '#242E52'
+          : '#E8EAF0'
+        : rank === 3
+          ? isDark
+            ? '#1C2544'
+            : '#F2EFE9'
+          : '#3B66F5'
+  const pillarInk =
+    rank === 1 || rank > 3 ? '#FFFFFF' : isDark ? '#F8FAFC' : '#101828'
+  const pillarSub =
+    rank === 1 || rank > 3
+      ? 'rgba(255,255,255,0.75)'
+      : isDark
+        ? 'rgba(248,250,252,0.7)'
+        : '#5B6472'
+
+  // Outer matte
+  ctx.fillStyle = matteBg
   ctx.fillRect(0, 0, W, H)
 
-  // Soft decorative flat circles
-  ctx.fillStyle = 'rgba(255,255,255,0.08)'
-  ctx.beginPath()
-  ctx.arc(1060, 110, 180, 0, Math.PI * 2)
+  // Main card with subtle hairline border
+  const cardX = 44
+  const cardY = 44
+  const cardW = W - 88
+  const cardH = H - 88
+  ctx.save()
+  rr(cardX, cardY, cardW, cardH, 32)
+  ctx.fillStyle = cardBg
   ctx.fill()
-  ctx.beginPath()
-  ctx.arc(140, 610, 160, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.lineWidth = 2
+  ctx.strokeStyle = borderCol
+  ctx.stroke()
+  ctx.clip()
 
-  // Multi-color top strip
-  const bars = ['#196CFF', '#FF5A5F', '#0F9D7A', '#F5A623']
-  bars.forEach((col, i) => {
-    ctx.fillStyle = col
-    ctx.fillRect((W / 4) * i, 0, W / 4, 14)
-  })
-
-  // Main alabaster card
-  ctx.fillStyle = '#FAF9F6'
-  rr(56, 56, W - 112, H - 112, 36)
-  ctx.fill()
-
-  // Wordmark
-  ctx.font = '800 42px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillStyle = '#101828'
-  ctx.fillText('aayah', 106, 134)
+  // Top bar: lowercase aayahplay wordmark + quiz title pill
+  ctx.font = `800 38px ${fontStack}`
+  ctx.fillStyle = ink
+  ctx.fillText('aayah', 100, 122)
   const wA = ctx.measureText('aayah').width
-  ctx.fillStyle = '#196CFF'
-  ctx.fillText('play', 106 + wA, 134)
+  ctx.fillStyle = '#3B66F5'
+  ctx.fillText('play', 100 + wA, 122)
 
-  // Quiz title chip
-  ctx.font = '700 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  const cleanTitle = title.length > 38 ? `${title.slice(0, 35)}…` : title
-  const tw = ctx.measureText(cleanTitle).width + 44
-  ctx.fillStyle = '#EEF4FF'
-  rr(W - 106 - tw, 98, tw, 46, 23)
+  ctx.font = `700 18px ${fontStack}`
+  const cleanTitle = title.length > 36 ? `${title.slice(0, 33)}…` : title
+  const tw = ctx.measureText(cleanTitle).width + 40
+  ctx.fillStyle = pillBg
+  rr(W - 100 - tw, 88, tw, 42, 21)
   ctx.fill()
-  ctx.fillStyle = '#196CFF'
-  ctx.fillText(cleanTitle, W - 106 - tw + 22, 128)
+  ctx.fillStyle = muted
+  ctx.fillText(cleanTitle, W - 100 - tw + 20, 116)
 
-  // Rank badge
-  const rankColor = rank === 1 ? '#F5A623' : rank === 2 ? '#196CFF' : rank === 3 ? '#FF5A5F' : '#0F9D7A'
-  ctx.fillStyle = rankColor
-  rr(106, 184, 168, 168, 34)
+  // Left Architectural Podium Column + Player Character Avatar
+  const colX = 100
+  const colW = 248
+  const colCenterX = colX + colW / 2
+  const avatarR = 74
+  const avatarCY = 278
+
+  // Flat geometric crown above #1 winner
+  if (rank === 1) {
+    ctx.fillStyle = '#F4A62A'
+    ctx.beginPath()
+    ctx.moveTo(colCenterX - 28, avatarCY - avatarR - 14)
+    ctx.lineTo(colCenterX - 34, avatarCY - avatarR - 46)
+    ctx.lineTo(colCenterX - 14, avatarCY - avatarR - 28)
+    ctx.lineTo(colCenterX, avatarCY - avatarR - 54)
+    ctx.lineTo(colCenterX + 14, avatarCY - avatarR - 28)
+    ctx.lineTo(colCenterX + 34, avatarCY - avatarR - 46)
+    ctx.lineTo(colCenterX + 28, avatarCY - avatarR - 14)
+    ctx.closePath()
+    ctx.fill()
+  }
+
+  // Draw circular character avatar
+  const avatarImg = await loadSvgImage(getAvatarSvgMarkup(avatarId))
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(colCenterX, avatarCY, avatarR, 0, Math.PI * 2)
+  ctx.closePath()
+  ctx.clip()
+  if (avatarImg) {
+    ctx.drawImage(
+      avatarImg,
+      colCenterX - avatarR,
+      avatarCY - avatarR,
+      avatarR * 2,
+      avatarR * 2
+    )
+  } else {
+    ctx.fillStyle = '#3B66F5'
+    ctx.fillRect(colCenterX - avatarR, avatarCY - avatarR, avatarR * 2, avatarR * 2)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = `800 58px ${fontStack}`
+    const init = (name.trim()[0] || '?').toUpperCase()
+    const initW = ctx.measureText(init).width
+    ctx.fillText(init, colCenterX - initW / 2, avatarCY + 20)
+  }
+  ctx.restore()
+
+  // Avatar ring (gold for #1, crisp hairline otherwise)
+  ctx.beginPath()
+  ctx.arc(colCenterX, avatarCY, avatarR + (rank === 1 ? 5 : 2), 0, Math.PI * 2)
+  ctx.lineWidth = rank === 1 ? 8 : 3
+  ctx.strokeStyle = rank === 1 ? '#F4A62A' : borderCol
+  ctx.stroke()
+
+  // Architectural podium pillar rising cleanly to bottom edge of card
+  const pillarY = rank === 1 ? 378 : 396
+  const pillarH = cardY + cardH - pillarY + 2
+  ctx.fillStyle = pillarFill
+  rTop(colX, pillarY, colW, pillarH, 24)
   ctx.fill()
-  ctx.fillStyle = rank === 1 ? '#101828' : '#FFFFFF'
-  ctx.font = '800 72px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  const rText = `#${rank}`
-  const rW = ctx.measureText(rText).width
-  ctx.fillText(rText, 106 + (168 - rW) / 2, 286)
-  ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  const ofTxt = `OF ${totalPlayers}`
-  const ofW = ctx.measureText(ofTxt).width
-  ctx.fillText(ofTxt, 106 + (168 - ofW) / 2, 326)
 
-  // Player name & score
-  ctx.fillStyle = '#667085'
-  ctx.font = '700 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillText(rank === 1 ? 'CHAMPION RESULT CARD' : 'SESSION RESULT CARD', 308, 222)
-  ctx.fillStyle = '#101828'
-  ctx.font = '800 58px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  const cleanName = name.length > 20 ? `${name.slice(0, 18)}…` : name
-  ctx.fillText(cleanName, 308, 288)
-  ctx.fillStyle = '#196CFF'
-  ctx.font = '800 40px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillText(`${score.toLocaleString()} pts`, 308, 342)
+  ctx.fillStyle = pillarInk
+  ctx.font = `800 84px ${fontStack}`
+  const rankStr = `#${rank}`
+  const rankW = ctx.measureText(rankStr).width
+  ctx.fillText(rankStr, colCenterX - rankW / 2, pillarY + 114)
 
-  // 3 stat boxes
+  ctx.fillStyle = pillarSub
+  ctx.font = `700 18px ${fontStack}`
+  const ofStr = `OF ${totalPlayers} ${totalPlayers === 1 ? 'PLAYER' : 'PLAYERS'}`
+  const ofW = ctx.measureText(ofStr).width
+  ctx.fillText(ofStr, colCenterX - ofW / 2, pillarY + 154)
+
+  // Right Editorial Column
+  const rx = 408
+  const rightW = cardX + cardW - 56 - rx
+
+  const eyebrow =
+    rank === 1
+      ? 'CHAMPION RESULT CARD'
+      : rank <= 3
+        ? 'PODIUM FINISH'
+        : 'SESSION RESULT CARD'
+  ctx.fillStyle = rank === 1 ? '#D97706' : '#3B66F5'
+  ctx.font = `800 16px ${fontStack}`
+  ctx.fillText(eyebrow, rx, 232)
+
+  ctx.fillStyle = ink
+  ctx.font = `800 62px ${fontStack}`
+  const cleanName = name.length > 18 ? `${name.slice(0, 16)}…` : name
+  ctx.fillText(cleanName, rx, 302)
+
+  ctx.fillStyle = '#3B66F5'
+  ctx.font = `800 42px ${fontStack}`
+  ctx.fillText(`${score.toLocaleString()} pts`, rx, 358)
+
+  // 3 clean flat stat cards
   const accuracy = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0
   const stats = [
-    { label: 'SCORE', val: score.toLocaleString(), bg: '#EEF4FF', fg: '#196CFF' },
-    { label: 'ACCURACY', val: `${correctCount}/${totalQuestions} (${accuracy}%)`, bg: '#D1FAE5', fg: '#047857' },
-    { label: 'BEST STREAK', val: `${bestStreak}x`, bg: '#FEF3C7', fg: '#92400E' },
+    { label: 'SCORE', val: score.toLocaleString(), accent: '#3B66F5' },
+    { label: 'ACCURACY', val: `${accuracy}%`, accent: '#00A88F' },
+    { label: 'BEST STREAK', val: `${bestStreak}x`, accent: '#D97706' },
   ]
-  const boxW = (W - 212 - 32) / 3
+  const gap = 16
+  const boxW = (rightW - gap * 2) / 3
   stats.forEach((st, i) => {
-    const bx = 106 + i * (boxW + 16)
-    ctx.fillStyle = st.bg
-    rr(bx, 396, boxW, 112, 22)
+    const bx = rx + i * (boxW + gap)
+    const by = 404
+    ctx.fillStyle = statBg
+    rr(bx, by, boxW, 108, 20)
     ctx.fill()
-    ctx.fillStyle = st.fg
-    ctx.font = '700 16px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-    ctx.fillText(st.label, bx + 24, 432)
-    ctx.fillStyle = '#101828'
-    ctx.font = '800 32px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-    ctx.fillText(st.val, bx + 24, 478)
+    ctx.lineWidth = 1.5
+    ctx.strokeStyle = borderCol
+    ctx.stroke()
+
+    ctx.fillStyle = st.accent
+    ctx.font = `800 14px ${fontStack}`
+    ctx.fillText(st.label, bx + 22, by + 38)
+
+    ctx.fillStyle = ink
+    ctx.font = `800 34px ${fontStack}`
+    ctx.fillText(st.val, bx + 22, by + 82)
   })
 
-  // Footer strip inside card
-  ctx.fillStyle = '#475467'
-  ctx.font = '600 20px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
-  ctx.fillText('Live Quran, Hadith, Sahabah & General Quizzes · No App Required', 106, 572)
-  ctx.fillStyle = '#101828'
-  ctx.font = '700 19px "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif'
+  // Hairline footer inside right column
+  ctx.fillStyle = borderCol
+  ctx.fillRect(rx, 548, rightW, 1.5)
+
+  ctx.fillStyle = subtle
+  ctx.font = `600 16px ${fontStack}`
+  ctx.fillText('aayahplay.com · Live Quran, Hadith, Sahabah & General Quizzes', rx, 584)
+
+  ctx.fillStyle = ink
+  ctx.font = `700 16px ${fontStack}`
   const cr = 'Built by Ibn Salman'
   const crW = ctx.measureText(cr).width
-  ctx.fillText(cr, W - 106 - crW, 572)
+  ctx.fillText(cr, rx + rightW - crW, 584)
+
+  ctx.restore()
 
   return new Promise(resolve => {
     canvas.toBlob(blob => resolve(blob), 'image/png')
@@ -268,10 +401,12 @@ export function MentimeterWinners({
         rank: targetRank,
         totalPlayers: Math.max(1, board.length),
         name: target.name,
+        avatarId: target.avatar,
         score: target.score,
         correctCount: target.correctCount ?? 0,
         totalQuestions,
         bestStreak: target.bestStreak ?? target.streak ?? 0,
+        isDark: theme.isDark,
       })
       if (!blob) return
       const filename = `aayahplay-${code}-rank-${targetRank}.png`
@@ -717,7 +852,7 @@ export function MentimeterWinners({
             </div>
           </div>
           <ol className="space-y-2">
-            {board.slice(0, 50).map((p, i) => {
+            {board.slice(0, 200).map((p, i) => {
               const isMe = p.id === myId
               return (
                 <li
@@ -942,10 +1077,14 @@ export function MentimeterWinners({
                           )}
                           <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#D1FAE5] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
                             <FlatCheckIcon className="h-3 w-3" />
-                            Answer: {mq.correctAnswer}
+                            <span>
+                              Answer: <ArabicAwareText text={mq.correctAnswer} />
+                            </span>
                           </p>
                           {mq.context && (
-                            <p className="mt-1.5 text-[11px] text-[#667085]">{mq.context}</p>
+                            <p className="mt-1.5 text-[11px] leading-relaxed text-[#667085]">
+                              <ArabicAwareText text={mq.context} />
+                            </p>
                           )}
                         </div>
                       ))}

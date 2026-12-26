@@ -86,7 +86,7 @@ export default function OpenGraphImage() {
           >
             <span style={{ color: '#196CFF' }}>14 Quiz Modes</span>
             <span style={{ color: '#CBD5E1' }}>·</span>
-            <span style={{ color: '#0F9D7A' }}>Up to 50 Players</span>
+            <span style={{ color: '#0F9D7A' }}>Up to 200 Players</span>
             <span style={{ color: '#CBD5E1' }}>·</span>
             <span style={{ color: '#FF5A5F' }}>No App Required</span>
           </div>

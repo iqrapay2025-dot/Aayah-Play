@@ -27,7 +27,7 @@ const faqJsonLd = {
       name: 'How many players can join one room?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Each Aayah Play session supports up to 50 live participants simultaneously with real-time lobby and score updates.',
+        text: 'Each Aayah Play session supports up to 200 live participants simultaneously with real-time lobby and score updates.',
       },
     },
     {

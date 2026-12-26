@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { PlayerAvatar } from '@/components/Avatars'
 
 export type ChatReplyRef = {
   id: string
@@ -13,6 +14,7 @@ export type ChatMessage = {
   senderId: string
   name: string
   isHost: boolean
+  avatar?: string
   text: string
   at: number
   replyTo?: ChatReplyRef
@@ -423,18 +425,22 @@ export function RoomChat({
                   isMine ? 'flex-row-reverse' : 'flex-row'
                 } ${isHighlighted ? 'ring-2 ring-[#F5A623] ring-offset-2 ring-offset-transparent' : ''}`}
               >
-                {/* Avatar initials */}
-                <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-extrabold ${getAvatarClass(
-                    m.senderId || m.name,
-                    m.isHost,
-                    isDark
-                  )}`}
-                  title={m.name}
-                  aria-hidden="true"
-                >
-                  {getInitials(m.name)}
-                </div>
+                {/* Flat-illustrated character avatar (fallback to initials for legacy messages) */}
+                {m.avatar ? (
+                  <PlayerAvatar avatarId={m.avatar} size="xs" />
+                ) : (
+                  <div
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-extrabold ${getAvatarClass(
+                      m.senderId || m.name,
+                      m.isHost,
+                      isDark
+                    )}`}
+                    title={m.name}
+                    aria-hidden="true"
+                  >
+                    {getInitials(m.name)}
+                  </div>
+                )}
 
                 {/* Bubble */}
                 <div

@@ -100,7 +100,7 @@ export function Footer() {
                 Sessions
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-[#475467]">
-                Up to 50 players per room. Free to host with no downloads required.
+                Up to 200 players per room. Free to host with no downloads required.
               </p>
             </div>
           </div>

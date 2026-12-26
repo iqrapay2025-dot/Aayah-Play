@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { ArabicAwareText } from '@/components/ArabicAwareText'
 import { FlatCheckIcon, FlatClueIcon } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
@@ -245,7 +246,7 @@ export function CreateQuizClient() {
     showLeaderboard: true,
     teamMode: false,
     teamCount: 2,
-    maxPlayers: 50,
+    maxPlayers: 200,
     allowLateJoin: true,
   })
   const [launching, setLaunching] = useState(false)
@@ -552,7 +553,7 @@ export function CreateQuizClient() {
                 {/* Warm Marigold Hint Pill */}
                 {activeSample.hint && (
                   <span className="mt-3 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
-                    Hint: {activeSample.hint}
+                    Hint: <ArabicAwareText text={activeSample.hint} />
                   </span>
                 )}
               </div>
@@ -592,7 +593,7 @@ export function CreateQuizClient() {
                             style={{ backgroundColor: isCorrect ? '#00A88F' : meta.hex }}
                           />
                           <span className="text-xs font-bold leading-snug text-[#101828] sm:text-sm">
-                            {opt}
+                            <ArabicAwareText text={opt} />
                           </span>
                         </div>
                         {isCorrect && (
@@ -843,7 +844,7 @@ export function CreateQuizClient() {
               </span>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {([
-                  { label: 'Open (50)', maxPlayers: 50, teamMode: false, teamCount: 2 },
+                  { label: 'Open (200)', maxPlayers: 200, teamMode: false, teamCount: 2 },
                   { label: '1v1', maxPlayers: 2, teamMode: false, teamCount: 2 },
                   { label: '2v2', maxPlayers: 4, teamMode: true, teamCount: 2 },
                   { label: '3v3', maxPlayers: 6, teamMode: true, teamCount: 2 },
@@ -879,8 +880,8 @@ export function CreateQuizClient() {
                 })}
               </div>
               <p className="mt-1 text-[10px] font-medium text-[#667085]">
-                {settings.maxPlayers === 50
-                  ? 'Open room — up to 50 players can join.'
+                {settings.maxPlayers === 200
+                  ? 'Open room — up to 200 players can join.'
                   : `Capped at ${settings.maxPlayers} players (${settings.maxPlayers === 2 ? '1v1 head-to-head duel' : `${settings.maxPlayers / 2}v${settings.maxPlayers / 2} team match`}).`}
               </p>
             </div>

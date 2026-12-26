@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     template: '%s | Aayah Play',
   },
   description:
-    'Turn Quran learning into live interactive quizzes for classrooms, study circles, and family nights. Play 14 quiz modes — Quran, Sahih Hadith, Sahabah, and General Quiz — in 1v1, 2v2, or Open rooms up to 50 players.',
+    'Turn Quran learning into live interactive quizzes for classrooms, study circles, and family nights. Play 14 quiz modes — Quran, Sahih Hadith, Sahabah, and General Quiz — in 1v1, 2v2, or Open rooms up to 200 players.',
   keywords: [
     'Aayah Play',
     'Surah trivia',
@@ -55,7 +55,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Aayah Play — Live Interactive Quran Quizzes',
     description:
-      'Play 14 live quiz modes across Quran, Sahih Hadith, Sahabah & General Quiz. Up to 50 players, 1v1/2v2 duels, no app download required.',
+      'Play 14 live quiz modes across Quran, Sahih Hadith, Sahabah & General Quiz. Up to 200 players, 1v1/2v2 duels, no app download required.',
   },
   robots: {
     index: true,

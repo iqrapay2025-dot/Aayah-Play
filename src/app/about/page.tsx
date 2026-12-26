@@ -42,7 +42,7 @@ export default function AboutPage() {
           <div className="rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-6">
             <h2 className="text-lg font-extrabold text-[#101828]">Built for every room</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#475467]">
-              One presenter screen guides the pace while everyone answers on their phone using a 6-digit code or QR. Play Open rooms (up to 50), 1v1/2v2/3v3/4v4 duels, let the host join as a player with zero spoilers, and chat in the lobby and post-game screen.
+              One presenter screen guides the pace while everyone answers on their phone using a 6-digit code or QR. Play Open rooms (up to 200), 1v1/2v2/3v3/4v4 duels, let the host join as a player with zero spoilers, and chat in the lobby and post-game screen.
             </p>
           </div>
           <div className="rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-6">

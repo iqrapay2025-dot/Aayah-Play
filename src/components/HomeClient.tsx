@@ -249,7 +249,7 @@ export function HomeClient() {
               )}
 
               <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#667085]">
-                <span>Up to 50 players</span>
+                <span>Up to 200 players</span>
                 <span className="h-1 w-1 rounded-full bg-[#D0D5DD]" />
                 <span>No app required</span>
                 <span className="h-1 w-1 rounded-full bg-[#D0D5DD]" />
@@ -539,7 +539,7 @@ export function HomeClient() {
                 <ul className="mt-6 space-y-2.5 text-sm font-medium text-[#344054]">
                   {[
                     'All 14 verified quiz modes (Quran, Sahih Hadith, Sahabah & General Quiz)',
-                    '1v1, 2v2, 3v3, 4v4 & Open rooms (up to 50 players) — Host can also play',
+                    '1v1, 2v2, 3v3, 4v4 & Open rooms (up to 200 players) — Host can also play',
                     'Custom teams (2–12), custom questions (1–50) & live lobby mode switching',
                     'Fast preloaded audio, spelling-flexible Type Answer & 80% auto-flow timer',
                     'Lobby & post-game Room Chat, Mentimote remote & fullscreen presenter mode',

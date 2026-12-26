@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
+import { ArabicAwareText } from '@/components/ArabicAwareText'
 import { AvatarId, AvatarPicker, PlayerAvatar, getRandomAvatar } from '@/components/Avatars'
 import {
   FLAT_REACTIONS,
@@ -1087,10 +1088,12 @@ function PlayRoomInner() {
                   Private Answer (Host Only)
                 </p>
                 <p className="mt-1 text-lg font-extrabold text-white">
-                  {view.question.hostAnswer ?? '—'}
+                  <ArabicAwareText text={view.question.hostAnswer ?? '—'} />
                 </p>
                 {view.question.hostContext && (
-                  <p className="mt-1.5 text-xs text-[#CBD5E1]">{view.question.hostContext}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#CBD5E1]">
+                    <ArabicAwareText text={view.question.hostContext} />
+                  </p>
                 )}
               </div>
             </div>
@@ -1305,24 +1308,33 @@ function PlayRoomInner() {
         </div>
       )}
 
-      {/* Floating Host Presenter Bar (Desktop/Tablet) */}
+      {/* Minimal Bottom-Left Mentimeter Presenter Pill (Desktop/Tablet) */}
       {!notFound && session?.host && view && view.phase !== 'finished' && (
-        <div className="fixed bottom-4 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#101828]/92 px-2.5 py-1.5 text-white shadow-xl backdrop-blur md:flex">
+        <div
+          className={`fixed bottom-4 left-4 z-30 hidden items-center gap-0.5 rounded-full border px-1.5 py-1 shadow-lg backdrop-blur-md md:flex ${
+            theme.isDark
+              ? 'border-white/15 bg-[#181F3A]/85 text-white'
+              : 'border-[#E5E7EB] bg-white/90 text-[#101828]'
+          }`}
+        >
           <button
             type="button"
             disabled={busy || view.phase === 'lobby'}
             onClick={handlePrev}
             title="Previous (←)"
-            className="rounded-full px-3 py-1.5 text-[11px] font-bold hover:bg-white/15 disabled:opacity-35"
+            aria-label="Previous slide"
+            className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-30 ${
+              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
+            }`}
           >
-            ← Prev
+            ←
           </button>
           <button
             type="button"
             disabled={busy || (view.phase === 'lobby' && playerCount === 0)}
             onClick={handleNext}
             title="Next (→)"
-            className="rounded-full bg-[#196CFF] px-3.5 py-1.5 text-[11px] font-extrabold hover:bg-[#155EEF] disabled:opacity-40"
+            className="rounded-full bg-[#3B66F5] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#2E55DC] disabled:opacity-40"
           >
             {view.phase === 'lobby' ? 'Start →' : 'Next →'}
           </button>
@@ -1332,7 +1344,11 @@ function PlayRoomInner() {
               disabled={busy}
               onClick={handleExtendTimer}
               title="Add 10 seconds"
-              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold text-[#FCD34D] hover:bg-white/15"
+              className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
+                theme.isDark
+                  ? 'text-[#FCD34D] hover:bg-white/12'
+                  : 'text-[#B45309] hover:bg-[#FEF3C7]'
+              }`}
             >
               +10s
             </button>
@@ -1343,7 +1359,9 @@ function PlayRoomInner() {
               disabled={busy}
               onClick={handleResetQuestion}
               title="Replay this question"
-              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold hover:bg-white/15"
+              className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
+                theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
+              }`}
             >
               Replay
             </button>
@@ -1353,17 +1371,23 @@ function PlayRoomInner() {
               type="button"
               onClick={() => updateSettings({ hideResults: !view.settings.hideResults })}
               title="Toggle vote bars (H)"
-              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold hover:bg-white/15"
+              className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
+                theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
+              }`}
             >
-              {view.settings.hideResults ? 'Show Bars' : 'Hide Bars'}
+              {view.settings.hideResults ? 'Show' : 'Hide'}
             </button>
           )}
-          <span className="mx-1 h-4 w-px bg-white/20" />
+          <span
+            className={`mx-1 h-3.5 w-px ${theme.isDark ? 'bg-white/20' : 'bg-[#E5E7EB]'}`}
+          />
           <button
             type="button"
             onClick={() => setShowQrModal(true)}
             title="QR code (Q)"
-            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
+              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
+            }`}
           >
             QR
           </button>
@@ -1371,7 +1395,9 @@ function PlayRoomInner() {
             type="button"
             onClick={() => setShowRemoteModal(true)}
             title="Phone remote"
-            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
+              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
+            }`}
           >
             Remote
           </button>
@@ -1379,7 +1405,9 @@ function PlayRoomInner() {
             type="button"
             onClick={toggleSound}
             title="Mute (M)"
-            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
+              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
+            }`}
           >
             {soundOn ? 'Sound' : 'Muted'}
           </button>
@@ -1387,9 +1415,11 @@ function PlayRoomInner() {
             type="button"
             onClick={toggleFullscreen}
             title="Fullscreen (F)"
-            className="rounded-full px-2 py-1.5 text-[11px] font-bold hover:bg-white/15"
+            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
+              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
+            }`}
           >
-            {isFullscreen ? 'Exit FS' : 'Full'}
+            {isFullscreen ? 'Exit' : 'Full'}
           </button>
         </div>
       )}
@@ -1939,7 +1969,7 @@ function PlayRoomInner() {
                       >
                         <FlatUsersIcon className="h-3.5 w-3.5 opacity-80" />
                         <span>
-                          {playerCount} / {view.settings.maxPlayers ?? 50}
+                          {playerCount} / {view.settings.maxPlayers ?? 200}
                         </span>
                       </span>
 
@@ -2238,18 +2268,18 @@ function PlayRoomInner() {
 
                       <div>
                         <p className="text-[11px] font-bold tracking-wider uppercase opacity-70">
-                          Match Format (Max {view.settings.maxPlayers ?? 50})
+                          Match Format (Max {view.settings.maxPlayers ?? 200})
                         </p>
                         <div className="mt-2 grid grid-cols-5 gap-1">
                           {([
-                            { label: 'Open', maxPlayers: 50, teamMode: false, teamCount: 2 },
+                            { label: 'Open', maxPlayers: 200, teamMode: false, teamCount: 2 },
                             { label: '1v1', maxPlayers: 2, teamMode: false, teamCount: 2 },
                             { label: '2v2', maxPlayers: 4, teamMode: true, teamCount: 2 },
                             { label: '3v3', maxPlayers: 6, teamMode: true, teamCount: 2 },
                             { label: '4v4', maxPlayers: 8, teamMode: true, teamCount: 2 },
                           ] as const).map(fmt => {
                             const active =
-                              (view.settings.maxPlayers ?? 50) === fmt.maxPlayers &&
+                              (view.settings.maxPlayers ?? 200) === fmt.maxPlayers &&
                               view.settings.teamMode === fmt.teamMode
                             return (
                               <button
@@ -2716,7 +2746,7 @@ function PlayRoomInner() {
                                 style={{ backgroundColor: isPicked ? '#FFFFFF' : st.hex }}
                               />
                               <span className="truncate text-sm font-bold sm:text-base">
-                                {opt}
+                                <ArabicAwareText text={opt} />
                               </span>
                             </div>
                             {isPicked && (
@@ -2858,7 +2888,7 @@ function PlayRoomInner() {
                                       isCorrect ? 'text-[#00A88F]' : 'opacity-50'
                                     }`}
                                   >
-                                    {opt}
+                                    <ArabicAwareText text={opt} />
                                   </p>
                                   <p className="text-[11px] font-semibold opacity-55 tabular-nums">
                                     {pct}%
@@ -2891,11 +2921,16 @@ function PlayRoomInner() {
                     }`}
                   >
                     <strong className="text-[#00A88F]">
-                      {view.question.answer !== null
-                        ? `${view.question.options[view.question.answer]}: `
-                        : 'Insight: '}
+                      {view.question.answer !== null ? (
+                        <>
+                          <ArabicAwareText text={view.question.options[view.question.answer]} />
+                          {': '}
+                        </>
+                      ) : (
+                        'Insight: '
+                      )}
                     </strong>
-                    {view.question.context}
+                    <ArabicAwareText text={view.question.context} />
                   </p>
                 )}
 
