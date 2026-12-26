@@ -1,7 +1,7 @@
 'use client'
 
 const HISTORY_KEY = 'aayahplay_recent_qkeys'
-const MAX_HISTORY_KEYS = 150
+const MAX_HISTORY_KEYS = 1000
 
 export function readRecentQuestionKeys(): string[] {
   if (typeof window === 'undefined') return []

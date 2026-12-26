@@ -250,6 +250,7 @@ function PlayRoomInner() {
   const [origin, setOrigin] = useState('')
   const [picked, setPicked] = useState<number | null>(null)
   const [err, setErr] = useState('')
+  const [isReconnecting, setIsReconnecting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState<'link' | 'code' | 'remote' | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -376,6 +377,7 @@ function PlayRoomInner() {
     if (session?.host) query.set('host', session.host)
     try {
       const res = await fetch(`/api/game?${query.toString()}`, { cache: 'no-store' })
+      setIsReconnecting(false)
       if (res.status === 404) {
         setNotFound(true)
         return
@@ -410,7 +412,8 @@ function PlayRoomInner() {
         setS(data)
       }
     } catch {
-      // Transient polling errors ignored
+      // Never clear session on transient network drops, phone calls, or tab switches
+      setIsReconnecting(true)
     }
   }, [rawCode, session?.id, session?.host])
 
@@ -435,11 +438,21 @@ function PlayRoomInner() {
     const onVisibility = () => {
       if (!document.hidden) fetchState()
     }
+    const onOnline = () => {
+      fetchState()
+    }
+    const onFocus = () => {
+      fetchState()
+    }
     document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('focus', onFocus)
 
     return () => {
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('focus', onFocus)
     }
   }, [hydrated, rawCode, pollPhase, fetchState])
 
@@ -1433,6 +1446,17 @@ function PlayRoomInner() {
             : 'max-w-5xl pt-5 pb-24 lg:px-8'
         }`}
       >
+        {isReconnecting && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="stage-enter mx-auto mb-3 flex max-w-xl items-center justify-center gap-2 rounded-xl border border-[#FCD34D] bg-[#FEF3C7] px-4 py-2 text-xs font-bold text-[#92400E] sm:text-sm"
+          >
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#D97706]" />
+            <span>Connection interrupted — reconnecting… Your score is safe.</span>
+          </div>
+        )}
+
         {err && (
           <div
             role="alert"

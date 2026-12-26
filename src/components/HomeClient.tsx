@@ -8,7 +8,14 @@ import { Footer } from '@/components/Footer'
 import { MentimeterHeroShowcase } from '@/components/MentimeterHeroShowcase'
 import { Navbar } from '@/components/Navbar'
 import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
-import { formatRoomCode, writeSession } from '@/lib/game/session'
+import {
+  LastActiveRoom,
+  clearSession,
+  formatRoomCode,
+  readLastActiveRoom,
+  readSession,
+  writeSession,
+} from '@/lib/game/session'
 
 const TEMPLATES = [
   {
@@ -90,12 +97,33 @@ export function HomeClient() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [openFaq, setOpenFaq] = useState<number | null>(0)
+  const [resumeRoom, setResumeRoom] = useState<LastActiveRoom | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const legacy = params.get('code')?.replace(/\D/g, '').slice(0, 6)
     if (legacy) {
       router.replace(`/join?code=${legacy}`)
+      return
+    }
+
+    const last = readLastActiveRoom()
+    if (last) {
+      fetch(`/api/game?code=${last.code}&meta=1`, { cache: 'no-store' })
+        .then(async res => {
+          if (res.status === 404 || res.status === 410) {
+            clearSession(last.code)
+            return
+          }
+          if (!res.ok) return
+          const meta = (await res.json()) as { phase?: string }
+          if (meta.phase === 'finished') {
+            clearSession(last.code)
+            return
+          }
+          setResumeRoom(last)
+        })
+        .catch(() => {})
     }
   }, [router])
 
@@ -173,6 +201,13 @@ export function HomeClient() {
   const handleUtilityJoin = (e: React.FormEvent) => {
     e.preventDefault()
     const clean = joinCode.replace(/\D/g, '').slice(0, 6)
+    if (clean.length === 6) {
+      const existing = readSession(clean)
+      if (existing && (existing.id || existing.host)) {
+        router.push(`/play/${clean}`)
+        return
+      }
+    }
     router.push(clean ? `/join?code=${clean}` : '/join')
   }
 
@@ -225,6 +260,18 @@ export function HomeClient() {
               </p>
 
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                {resumeRoom && (
+                  <Link
+                    href={`/play/${resumeRoom.code}`}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#6EE7B7] bg-[#D1FAE5] px-4 py-2 text-xs font-extrabold text-[#065F46] transition-colors hover:bg-[#A7F3D0] sm:w-auto"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#0F9D7A]" />
+                    <span>
+                      Game in progress · Resume Room {formatRoomCode(resumeRoom.code)}
+                      {resumeRoom.name ? ` (${resumeRoom.name})` : ''} →
+                    </span>
+                  </Link>
+                )}
                 <Link
                   href="/create"
                   className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] sm:w-auto sm:text-[15px]"

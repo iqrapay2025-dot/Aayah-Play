@@ -1,4 +1,8 @@
-import { fetchPostHogHistoricalMetrics } from '@/lib/analytics/posthog-query'
+import {
+  AdminDateRange,
+  fetchPostHogHistoricalMetrics,
+  getAdminDateRangeLabel,
+} from '@/lib/analytics/posthog-query'
 import { getStore } from '@/lib/game/store'
 
 export type RecentSessionEntry = {
@@ -39,6 +43,8 @@ export type BreakdownItem = {
 
 export type AdminDashboardData = {
   generatedAt: number
+  range: AdminDateRange
+  rangeLabel: string
   source: {
     posthogConfigured: boolean
     posthogConnected: boolean
@@ -403,16 +409,13 @@ function toBreakdown(
   }))
 }
 
-export async function getAdminDashboardData(): Promise<AdminDashboardData> {
+export async function getAdminDashboardData(
+  range: AdminDateRange = '14d'
+): Promise<AdminDashboardData> {
   const r = getStore()
   const now = Date.now()
-
-  // Build list of last 14 UTC dates (oldest -> newest)
-  const dates: string[] = []
-  for (let i = DAILY_SERIES_DAYS - 1; i >= 0; i -= 1) {
-    dates.push(new Date(now - i * 86_400_000).toISOString().slice(0, 10))
-  }
-  const today = dates[dates.length - 1]
+  const today = new Date(now).toISOString().slice(0, 10)
+  const yesterday = new Date(now - 86_400_000).toISOString().slice(0, 10)
 
   const [
     totalsRaw,
@@ -433,8 +436,33 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
     r.hgetall<Record<string, string>>(KEYS.formats),
     r.get<RecentSessionEntry[]>(KEYS.recentSessions),
     r.get<RecentEventEntry[]>(KEYS.recentEvents),
-    fetchPostHogHistoricalMetrics(),
+    fetchPostHogHistoricalMetrics(range),
   ])
+
+  const ph = posthogRes.ok ? posthogRes.data : null
+
+  // Build exact UTC date list for the requested range
+  let dates: string[] = []
+  if (range === 'today') {
+    dates = [today]
+  } else if (range === 'yesterday') {
+    dates = [yesterday]
+  } else if (range === 'all') {
+    const dateSet = new Set<string>()
+    for (let i = 29; i >= 0; i -= 1) {
+      dateSet.add(new Date(now - i * 86_400_000).toISOString().slice(0, 10))
+    }
+    if (ph) {
+      for (const d of Object.keys(ph.daily)) dateSet.add(d)
+    }
+    dates = Array.from(dateSet).sort()
+  } else {
+    const count =
+      range === '7d' ? 7 : range === '14d' ? DAILY_SERIES_DAYS : range === '30d' ? 30 : 90
+    for (let i = count - 1; i >= 0; i -= 1) {
+      dates.push(new Date(now - i * 86_400_000).toISOString().slice(0, 10))
+    }
+  }
 
   const dailyResults = await Promise.all(
     dates.map(async date => {
@@ -442,16 +470,17 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
         r.hgetall<Record<string, string>>(KEYS.daily(date)),
         r.hlen(KEYS.dailyVisitors(date)),
       ])
+      const phPt = ph?.daily[date]
       const dObj = new Date(`${date}T00:00:00Z`)
       const label = dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
       return {
         date,
         label,
-        visitors: visitorsCount,
-        pageViews: Number(hash?.pageViews ?? 0) || 0,
-        roomsCreated: Number(hash?.roomsCreated ?? 0) || 0,
-        playersJoined: Number(hash?.playersJoined ?? 0) || 0,
-        answersSubmitted: Number(hash?.answersSubmitted ?? 0) || 0,
+        visitors: Math.max(visitorsCount, phPt?.visitors ?? 0),
+        pageViews: Math.max(Number(hash?.pageViews ?? 0) || 0, phPt?.pageViews ?? 0),
+        roomsCreated: Math.max(Number(hash?.roomsCreated ?? 0) || 0, phPt?.roomsCreated ?? 0),
+        playersJoined: Math.max(Number(hash?.playersJoined ?? 0) || 0, phPt?.playersJoined ?? 0),
+        answersSubmitted: Math.max(Number(hash?.answersSubmitted ?? 0) || 0, phPt?.answersSubmitted ?? 0),
       }
     })
   )
@@ -472,36 +501,65 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
     })
   )
 
-  const ph = posthogRes.ok ? posthogRes.data : null
-
-  const mergedDaily = dailyResults.map(pt => {
-    const phPt = ph?.daily[pt.date]
-    if (!phPt) return pt
-    return {
-      ...pt,
-      visitors: Math.max(pt.visitors, phPt.visitors),
-      pageViews: Math.max(pt.pageViews, phPt.pageViews),
-      roomsCreated: Math.max(pt.roomsCreated, phPt.roomsCreated),
-      playersJoined: Math.max(pt.playersJoined, phPt.playersJoined),
-      answersSubmitted: Math.max(pt.answersSubmitted, phPt.answersSubmitted),
-    }
-  })
-
   const liveRoomsNow = checkedSessions.filter(s => s.status === 'live').length
-  const mergedUniqueVisitors = Math.max(uniqueVisitors, ph?.totals.uniqueVisitors ?? 0)
-  const pageViews = Math.max(Number(totalsRaw?.pageViews ?? 0) || 0, ph?.totals.pageViews ?? 0)
-  const roomsCreated = Math.max(Number(totalsRaw?.roomsCreated ?? 0) || 0, ph?.totals.roomsCreated ?? 0)
-  const playersJoined = Math.max(Number(totalsRaw?.playersJoined ?? 0) || 0, ph?.totals.playersJoined ?? 0)
-  const answersSubmitted = Math.max(Number(totalsRaw?.answersSubmitted ?? 0) || 0, ph?.totals.answersSubmitted ?? 0)
-  const correctAnswers = Math.max(Number(totalsRaw?.correctAnswers ?? 0) || 0, ph?.totals.correctAnswers ?? 0)
-  const gamesCompleted = Math.max(Number(totalsRaw?.gamesCompleted ?? 0) || 0, ph?.totals.gamesCompleted ?? 0)
-  const decksGenerated = Math.max(Number(totalsRaw?.decksGenerated ?? 0) || 0, ph?.totals.decksGenerated ?? 0)
-  const chatMessages = Math.max(Number(totalsRaw?.chatMessages ?? 0) || 0, ph?.totals.chatMessages ?? 0)
-  const reactionsSent = Math.max(Number(totalsRaw?.reactionsSent ?? 0) || 0, ph?.totals.reactionsSent ?? 0)
+
+  // Today snapshot for sub-labels
+  const [todayHash, todayVisitorsCount] = await Promise.all([
+    r.hgetall<Record<string, string>>(KEYS.daily(today)),
+    r.hlen(KEYS.dailyVisitors(today)),
+  ])
+  const phToday = ph?.daily[today]
+  const todayStats = {
+    date: today,
+    visitors: Math.max(todayVisitorsCount, phToday?.visitors ?? 0),
+    pageViews: Math.max(Number(todayHash?.pageViews ?? 0) || 0, phToday?.pageViews ?? 0),
+    roomsCreated: Math.max(Number(todayHash?.roomsCreated ?? 0) || 0, phToday?.roomsCreated ?? 0),
+    playersJoined: Math.max(Number(todayHash?.playersJoined ?? 0) || 0, phToday?.playersJoined ?? 0),
+    answersSubmitted: Math.max(Number(todayHash?.answersSubmitted ?? 0) || 0, phToday?.answersSubmitted ?? 0),
+  }
+
+  // Range-scoped vs All-time totals
+  const allTimeUniqueVisitors = Math.max(uniqueVisitors, ph?.totals.uniqueVisitors ?? 0)
+  const allTimePageViews = Math.max(Number(totalsRaw?.pageViews ?? 0) || 0, ph?.totals.pageViews ?? 0)
+  const allTimeRoomsCreated = Math.max(Number(totalsRaw?.roomsCreated ?? 0) || 0, ph?.totals.roomsCreated ?? 0)
+  const allTimePlayersJoined = Math.max(Number(totalsRaw?.playersJoined ?? 0) || 0, ph?.totals.playersJoined ?? 0)
+  const allTimeAnswersSubmitted = Math.max(Number(totalsRaw?.answersSubmitted ?? 0) || 0, ph?.totals.answersSubmitted ?? 0)
+  const allTimeCorrectAnswers = Math.max(Number(totalsRaw?.correctAnswers ?? 0) || 0, ph?.totals.correctAnswers ?? 0)
+  const allTimeGamesCompleted = Math.max(Number(totalsRaw?.gamesCompleted ?? 0) || 0, ph?.totals.gamesCompleted ?? 0)
+  const allTimeDecksGenerated = Math.max(Number(totalsRaw?.decksGenerated ?? 0) || 0, ph?.totals.decksGenerated ?? 0)
+  const allTimeChatMessages = Math.max(Number(totalsRaw?.chatMessages ?? 0) || 0, ph?.totals.chatMessages ?? 0)
+  const allTimeReactionsSent = Math.max(Number(totalsRaw?.reactionsSent ?? 0) || 0, ph?.totals.reactionsSent ?? 0)
+
+  const sumDaily = (key: 'visitors' | 'pageViews' | 'roomsCreated' | 'playersJoined' | 'answersSubmitted') =>
+    dailyResults.reduce((acc, d) => acc + d[key], 0)
+
+  const isAll = range === 'all'
+  const mergedUniqueVisitors = isAll
+    ? allTimeUniqueVisitors
+    : Math.max(ph?.rangeTotals.uniqueVisitors ?? 0, dailyResults.length === 1 ? dailyResults[0].visitors : Math.max(0, ...dailyResults.map(d => d.visitors)))
+  const pageViews = isAll
+    ? allTimePageViews
+    : Math.max(sumDaily('pageViews'), ph?.rangeTotals.pageViews ?? 0)
+  const roomsCreated = isAll
+    ? allTimeRoomsCreated
+    : Math.max(sumDaily('roomsCreated'), ph?.rangeTotals.roomsCreated ?? 0)
+  const playersJoined = isAll
+    ? allTimePlayersJoined
+    : Math.max(sumDaily('playersJoined'), ph?.rangeTotals.playersJoined ?? 0)
+  const answersSubmitted = isAll
+    ? allTimeAnswersSubmitted
+    : Math.max(sumDaily('answersSubmitted'), ph?.rangeTotals.answersSubmitted ?? 0)
+  const correctAnswers = isAll ? allTimeCorrectAnswers : (ph?.rangeTotals.correctAnswers ?? 0)
+  const gamesCompleted = isAll ? allTimeGamesCompleted : (ph?.rangeTotals.gamesCompleted ?? 0)
+  const decksGenerated = isAll ? allTimeDecksGenerated : (ph?.rangeTotals.decksGenerated ?? 0)
+  const chatMessages = isAll ? allTimeChatMessages : (ph?.rangeTotals.chatMessages ?? 0)
+  const reactionsSent = isAll ? allTimeReactionsSent : (ph?.rangeTotals.reactionsSent ?? 0)
 
   const mergedPagesRaw: Record<string, string> = {}
-  for (const [k, v] of Object.entries(pagesRaw ?? {})) {
-    mergedPagesRaw[k] = String(Number(v) || 0)
+  if (isAll || !ph) {
+    for (const [k, v] of Object.entries(pagesRaw ?? {})) {
+      mergedPagesRaw[k] = String(Number(v) || 0)
+    }
   }
   if (ph) {
     for (const [k, v] of Object.entries(ph.topPages)) {
@@ -510,8 +568,10 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
   }
 
   const mergedModesRaw: Record<string, string> = {}
-  for (const [k, v] of Object.entries(modesRaw ?? {})) {
-    mergedModesRaw[k] = String(Number(v) || 0)
+  if (isAll || !ph) {
+    for (const [k, v] of Object.entries(modesRaw ?? {})) {
+      mergedModesRaw[k] = String(Number(v) || 0)
+    }
   }
   if (ph) {
     for (const [k, v] of Object.entries(ph.topModes)) {
@@ -519,17 +579,10 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
     }
   }
 
-  const todayPoint = mergedDaily[mergedDaily.length - 1] ?? {
-    date: today,
-    visitors: 0,
-    pageViews: 0,
-    roomsCreated: 0,
-    playersJoined: 0,
-    answersSubmitted: 0,
-  }
-
   return {
     generatedAt: now,
+    range,
+    rangeLabel: getAdminDateRangeLabel(range),
     source: {
       posthogConfigured: posthogRes.ok ? true : posthogRes.configured,
       posthogConnected: posthogRes.ok,
@@ -543,7 +596,14 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
       playersJoined,
       answersSubmitted,
       correctAnswers,
-      accuracyPct: answersSubmitted > 0 ? Math.round((correctAnswers / answersSubmitted) * 100) : 0,
+      accuracyPct:
+        answersSubmitted > 0 && correctAnswers > 0
+          ? Math.round((correctAnswers / answersSubmitted) * 100)
+          : isAll
+            ? allTimeAnswersSubmitted > 0
+              ? Math.round((allTimeCorrectAnswers / allTimeAnswersSubmitted) * 100)
+              : 0
+            : 0,
       gamesCompleted,
       decksGenerated,
       chatMessages,
@@ -551,15 +611,8 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
       avgPlayersPerSession: roomsCreated > 0 ? Number((playersJoined / roomsCreated).toFixed(1)) : 0,
       liveRoomsNow,
     },
-    today: {
-      date: today,
-      visitors: todayPoint.visitors,
-      pageViews: todayPoint.pageViews,
-      roomsCreated: todayPoint.roomsCreated,
-      playersJoined: todayPoint.playersJoined,
-      answersSubmitted: todayPoint.answersSubmitted,
-    },
-    daily: mergedDaily,
+    today: todayStats,
+    daily: dailyResults,
     topPages: toBreakdown(mergedPagesRaw, {
       '/': 'Home',
       '/create': 'Host a Quiz',

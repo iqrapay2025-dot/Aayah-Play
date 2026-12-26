@@ -971,10 +971,31 @@ export async function POST(req: Request) {
     const rl = await checkRateLimit(req, 'game_join', 250, 600)
     if (!rl.allowed) return bad('Too many join attempts. Please wait briefly.', 429)
 
-    const name = stripControlChars(String(b.name ?? '')).trim().slice(0, 20)
-    if (!name) return bad('Enter a name')
     if (room.closed) return bad('This session has been ended by the host', 410)
     if (room.phase === 'finished') return bad('This game has already finished')
+
+    // Seamless seat reconnection for players who lost internet, took a call, or reopened their browser
+    const existingId = typeof b.existingId === 'string' ? b.existingId.trim() : ''
+    if (existingId && (await r.hexists(`${k}:names`, existingId))) {
+      const [namesMap, avatarsMap, teamsMap] = await Promise.all([
+        r.hgetall<Record<string, string>>(`${k}:names`),
+        r.hgetall<Record<string, string>>(`${k}:avatars`),
+        r.hgetall<Record<string, string>>(`${k}:teams`),
+      ])
+      const existingName = stripControlChars(String((namesMap ?? {})[existingId] ?? '')).trim() || 'Player'
+      const existingAvatar = sanitizeAvatar((avatarsMap ?? {})[existingId] ?? 'crescent')
+      const existingTeam = sanitizeTeam((teamsMap ?? {})[existingId])
+      return Response.json({
+        id: existingId,
+        name: existingName,
+        avatar: existingAvatar,
+        team: existingTeam,
+        reconnected: true,
+      })
+    }
+
+    const name = stripControlChars(String(b.name ?? '')).trim().slice(0, 20)
+    if (!name) return bad('Enter a name')
     if (room.phase !== 'lobby' && !settings.allowLateJoin) {
       return bad('Late joining is turned off for this game')
     }

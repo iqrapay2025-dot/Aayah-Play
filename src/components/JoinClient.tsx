@@ -6,7 +6,18 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { AvatarId, AvatarPicker, PlayerAvatar, getRandomAvatar } from '@/components/Avatars'
 import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
-import { TEAMS, TeamId, formatRoomCode, getActiveTeams, writeSession } from '@/lib/game/session'
+import {
+  LastActiveRoom,
+  RoomSession,
+  TEAMS,
+  TeamId,
+  clearSession,
+  formatRoomCode,
+  getActiveTeams,
+  readLastActiveRoom,
+  readSession,
+  writeSession,
+} from '@/lib/game/session'
 
 type RoomMeta = {
   title: string
@@ -25,6 +36,8 @@ function JoinFormInner() {
   const [team, setTeam] = useState<TeamId | ''>('')
   const [roomMeta, setRoomMeta] = useState<RoomMeta | null>(null)
   const [roomStatus, setRoomStatus] = useState<'idle' | 'loading' | 'found' | 'missing'>('idle')
+  const [savedForCode, setSavedForCode] = useState<RoomSession | null>(null)
+  const [resumeRoom, setResumeRoom] = useState<(LastActiveRoom & { title?: string }) | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -40,6 +53,25 @@ function JoinFormInner() {
     } else {
       setTimeout(() => codeRef.current?.focus(), 180)
     }
+
+    const last = readLastActiveRoom()
+    if (last && last.code !== fromUrl) {
+      fetch(`/api/game?code=${last.code}&meta=1`, { cache: 'no-store' })
+        .then(async res => {
+          if (res.status === 404 || res.status === 410) {
+            clearSession(last.code)
+            return
+          }
+          if (!res.ok) return
+          const meta = (await res.json()) as RoomMeta
+          if (meta.phase === 'finished') {
+            clearSession(last.code)
+            return
+          }
+          setResumeRoom({ ...last, title: meta.title })
+        })
+        .catch(() => {})
+    }
   }, [searchParams])
 
   useEffect(() => {
@@ -47,9 +79,12 @@ function JoinFormInner() {
     if (clean.length < 6) {
       setRoomMeta(null)
       setRoomStatus('idle')
+      setSavedForCode(null)
       setTeam('')
       return
     }
+    const existing = readSession(clean)
+    setSavedForCode(existing && (existing.id || existing.host) ? existing : null)
     const ctrl = new AbortController()
     setRoomStatus('loading')
     fetch(`/api/game?code=${clean}&meta=1`, { cache: 'no-store', signal: ctrl.signal })
@@ -94,6 +129,7 @@ function JoinFormInner() {
     setBusy(true)
     setErr('')
     try {
+      const existing = readSession(cleanCode)
       const res = await fetch('/api/game', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -103,6 +139,7 @@ function JoinFormInner() {
           name: name.trim(),
           avatar,
           ...(team ? { team } : {}),
+          ...(existing?.id ? { existingId: existing.id } : {}),
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -111,8 +148,9 @@ function JoinFormInner() {
         return
       }
       writeSession(cleanCode, {
+        ...(existing?.host ? { host: existing.host } : {}),
         id: data.id,
-        name: name.trim(),
+        name: data.name ?? name.trim(),
         avatar: data.avatar ?? avatar,
         ...(data.team ? { team: data.team } : {}),
       })
@@ -145,6 +183,49 @@ function JoinFormInner() {
           </p>
         </div>
       </section>
+
+      {/* One-Tap Resume Banner for returning players */}
+      {resumeRoom && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#A7F3D0] bg-[#D1FAE5]/70 px-5 py-3.5 text-[#065F46]">
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold tracking-wider uppercase">
+              Active game found
+            </p>
+            <p className="truncate text-sm font-bold text-[#101828]">
+              Room {formatRoomCode(resumeRoom.code)}
+              {resumeRoom.name ? ` · Playing as ${resumeRoom.name}` : resumeRoom.isHost ? ' · Host' : ''}
+              {resumeRoom.title ? ` (${resumeRoom.title})` : ''}
+            </p>
+          </div>
+          <Link
+            href={`/play/${resumeRoom.code}`}
+            className="btn-slide shrink-0 rounded-xl bg-[#0F9D7A] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0D8A6B] sm:text-sm"
+          >
+            Resume Room {formatRoomCode(resumeRoom.code)} →
+          </Link>
+        </div>
+      )}
+
+      {savedForCode && roomStatus === 'found' && roomMeta?.phase !== 'finished' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#93C5FD] bg-[#EEF4FF] px-5 py-4 text-[#1E3A8A]">
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold tracking-wider text-[#196CFF] uppercase">
+              Welcome back
+            </p>
+            <p className="truncate text-sm font-extrabold text-[#101828]">
+              {savedForCode.name
+                ? `Welcome back, ${savedForCode.name}! Your seat and score are saved.`
+                : 'Your host session for this room is still active.'}
+            </p>
+          </div>
+          <Link
+            href={`/play/${code.replace(/\D/g, '').slice(0, 6)}`}
+            className="btn-slide shrink-0 rounded-xl bg-[#196CFF] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#155EEF] sm:text-sm"
+          >
+            Continue Your Game →
+          </Link>
+        </div>
+      )}
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <form

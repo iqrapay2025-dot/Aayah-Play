@@ -14,6 +14,7 @@ import {
 } from '@/lib/game/islamic-studies'
 import { fetchVerifiedLiveAyahs } from '@/lib/game/quran-api'
 import { checkRateLimit, isBodyTooLarge } from '@/lib/game/ratelimit'
+import { getStore } from '@/lib/game/store'
 import {
   ALL_QUIZ_TYPES,
   GeneratorCategory,
@@ -80,12 +81,60 @@ async function loadExternalSurahsIfRequested(source?: string | null): Promise<Su
   }
 }
 
+const RECENT_SERVED_KEY = 'quran:recent_served_keys'
+const RECENT_SERVED_TTL_SEC = 60 * 60 * 24 * 14 // 14 days
+const MAX_SERVER_RECENT_KEYS = 400
+const MAX_COMBINED_EXCLUDE = 1000
+
 function sanitizeExcludeKeys(input: unknown): string[] {
   if (!Array.isArray(input)) return []
   return input
-    .slice(0, 300)
+    .slice(-MAX_COMBINED_EXCLUDE)
     .map(item => String(item ?? '').trim().slice(0, 64))
     .filter(Boolean)
+}
+
+async function readServerRecentKeys(): Promise<string[]> {
+  try {
+    const raw = await getStore().get<string[]>(RECENT_SERVED_KEY)
+    if (!Array.isArray(raw)) return []
+    return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+  } catch {
+    return []
+  }
+}
+
+async function recordServerRecentKeys(newKeys: string[]): Promise<void> {
+  if (!Array.isArray(newKeys) || newKeys.length === 0) return
+  try {
+    const store = getStore()
+    const existing = await readServerRecentKeys()
+    const seen = new Set<string>()
+    const merged: string[] = []
+    for (const k of [...existing, ...newKeys]) {
+      const trimmed = k.trim()
+      if (!trimmed || seen.has(trimmed)) continue
+      seen.add(trimmed)
+      merged.push(trimmed)
+    }
+    await store.set(RECENT_SERVED_KEY, merged.slice(-MAX_SERVER_RECENT_KEYS), {
+      ex: RECENT_SERVED_TTL_SEC,
+    })
+  } catch {
+    // Non-blocking freshness tracking
+  }
+}
+
+function mergeExcludeKeys(clientKeys: string[], serverKeys: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const k of [...clientKeys, ...serverKeys]) {
+    if (!k || seen.has(k)) continue
+    seen.add(k)
+    out.push(k)
+    if (out.length >= MAX_COMBINED_EXCLUDE) break
+  }
+  return out
 }
 
 async function handleGenerate(
@@ -108,6 +157,10 @@ async function handleGenerate(
   const category: GeneratorCategory = VALID_CATEGORIES.has(rawCategory) ? rawCategory : 'all'
   const mode: GeneratorMode = VALID_MODES.has(rawMode) ? rawMode : 'mixed'
 
+  // Merge host browser history (priority) with server-wide 14-day rolling freshness pool
+  const serverRecent = await readServerRecentKeys()
+  const mergedExclude = mergeExcludeKeys(excludeKeys, serverRecent)
+
   if (mode === 'general') {
     const topic: GeneralTopic =
       category === 'general-math' ||
@@ -122,7 +175,7 @@ async function handleGenerate(
     const questions = generateGeneralQuestions({
       count,
       topic,
-      excludeKeys,
+      excludeKeys: mergedExclude,
       liveExtras,
     })
     const questionKeys = questions
@@ -134,9 +187,10 @@ async function handleGenerate(
       category: topic,
       mode,
       year: CURRENT_AFFAIRS_YEAR,
-      excluded_count: excludeKeys.length,
+      excluded_count: mergedExclude.length,
     })
     void recordDeckGenerated({ mode, category: topic, count })
+    void recordServerRecentKeys(questionKeys)
 
     return Response.json({
       totalSurahs: SURAHS.length,
@@ -155,7 +209,7 @@ async function handleGenerate(
       category === 'hadith-character' || category === 'hadith-worship'
         ? category
         : 'hadith-all'
-    const questions = generateHadithQuestions({ count, topic, excludeKeys })
+    const questions = generateHadithQuestions({ count, topic, excludeKeys: mergedExclude })
     const questionKeys = questions
       .map(q => q.key)
       .filter((k): k is string => typeof k === 'string' && k.length > 0)
@@ -163,9 +217,10 @@ async function handleGenerate(
       count,
       category: topic,
       mode,
-      excluded_count: excludeKeys.length,
+      excluded_count: mergedExclude.length,
     })
     void recordDeckGenerated({ mode, category: topic, count })
+    void recordServerRecentKeys(questionKeys)
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -182,7 +237,7 @@ async function handleGenerate(
       category === 'sahabah-caliphs' || category === 'sahabah-heroes'
         ? category
         : 'sahabah-all'
-    const questions = generateSahabahQuestions({ count, topic, excludeKeys })
+    const questions = generateSahabahQuestions({ count, topic, excludeKeys: mergedExclude })
     const questionKeys = questions
       .map(q => q.key)
       .filter((k): k is string => typeof k === 'string' && k.length > 0)
@@ -190,9 +245,10 @@ async function handleGenerate(
       count,
       category: topic,
       mode,
-      excluded_count: excludeKeys.length,
+      excluded_count: mergedExclude.length,
     })
     void recordDeckGenerated({ mode, category: topic, count })
+    void recordServerRecentKeys(questionKeys)
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -207,8 +263,8 @@ async function handleGenerate(
   if (mode === 'mixed' && category === 'islamic-studies') {
     const half = Math.ceil(count / 2)
     const other = Math.max(0, count - half)
-    const hList = generateHadithQuestions({ count: half, topic: 'hadith-all', excludeKeys })
-    const sList = generateSahabahQuestions({ count: other, topic: 'sahabah-all', excludeKeys })
+    const hList = generateHadithQuestions({ count: half, topic: 'hadith-all', excludeKeys: mergedExclude })
+    const sList = generateSahabahQuestions({ count: other, topic: 'sahabah-all', excludeKeys: mergedExclude })
     const blended = []
     for (let i = 0; i < Math.max(hList.length, sList.length) && blended.length < count; i += 1) {
       if (hList[i] && blended.length < count) blended.push(hList[i])
@@ -221,9 +277,10 @@ async function handleGenerate(
       count,
       category,
       mode,
-      excluded_count: excludeKeys.length,
+      excluded_count: mergedExclude.length,
     })
     void recordDeckGenerated({ mode, category, count })
+    void recordServerRecentKeys(questionKeys)
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -237,7 +294,7 @@ async function handleGenerate(
 
   if (mode === 'mixed' && category === 'general-all') {
     const liveExtras = await fetchLiveGeneralQuestions(Math.min(15, count))
-    const gList = generateGeneralQuestions({ count, topic: 'general-all', excludeKeys, liveExtras })
+    const gList = generateGeneralQuestions({ count, topic: 'general-all', excludeKeys: mergedExclude, liveExtras })
     const questionKeys = gList
       .map(q => q.key)
       .filter((k): k is string => typeof k === 'string' && k.length > 0)
@@ -246,9 +303,10 @@ async function handleGenerate(
       category,
       mode,
       year: CURRENT_AFFAIRS_YEAR,
-      excluded_count: excludeKeys.length,
+      excluded_count: mergedExclude.length,
     })
     void recordDeckGenerated({ mode, category, count })
+    void recordServerRecentKeys(questionKeys)
     return Response.json({
       totalSurahs: SURAHS.length,
       totalModes: ALL_QUIZ_TYPES.length,
@@ -288,7 +346,7 @@ async function handleGenerate(
     category,
     mode,
     sourceList,
-    excludeKeys,
+    excludeKeys: mergedExclude,
     extraAyahs,
   })
 
@@ -301,12 +359,12 @@ async function handleGenerate(
 
     const liveGeneral = await fetchLiveGeneralQuestions(Math.min(10, generalCount + 2)).catch(() => [])
     const quranPart = questions.slice(0, quranCount)
-    const hadithPart = generateHadithQuestions({ count: hadithCount, topic: 'hadith-all', excludeKeys })
-    const sahabahPart = generateSahabahQuestions({ count: sahabahCount, topic: 'sahabah-all', excludeKeys })
+    const hadithPart = generateHadithQuestions({ count: hadithCount, topic: 'hadith-all', excludeKeys: mergedExclude })
+    const sahabahPart = generateSahabahQuestions({ count: sahabahCount, topic: 'sahabah-all', excludeKeys: mergedExclude })
     const generalPart = generateGeneralQuestions({
       count: generalCount,
       topic: 'general-all',
-      excludeKeys,
+      excludeKeys: mergedExclude,
       liveExtras: liveGeneral,
     })
 
@@ -345,9 +403,10 @@ async function handleGenerate(
     category,
     mode,
     external_sync: source === 'alquran',
-    excluded_count: excludeKeys.length,
+    excluded_count: mergedExclude.length,
   })
   void recordDeckGenerated({ mode, category, count })
+  void recordServerRecentKeys(questionKeys)
 
   return Response.json({
     totalSurahs: sourceList.length,
@@ -377,7 +436,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (isBodyTooLarge(req, 32_000)) {
+  if (isBodyTooLarge(req, 80_000)) {
     return Response.json({ error: 'Request payload too large' }, { status: 413 })
   }
   const body = await req.json().catch(() => ({}))

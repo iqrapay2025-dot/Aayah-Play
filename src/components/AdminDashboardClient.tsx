@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import type { AdminDashboardData, DailyMetricPoint } from '@/lib/analytics/admin-metrics'
+import { ADMIN_DATE_RANGES, type AdminDateRange } from '@/lib/analytics/posthog-query'
 
 type MetricTab = 'visitors' | 'pageViews' | 'roomsCreated' | 'playersJoined' | 'answersSubmitted'
 
@@ -15,12 +16,20 @@ const METRIC_TABS: { id: MetricTab; label: string; color: string }[] = [
   { id: 'answersSubmitted', label: 'Answers', color: '#F4A62A' },
 ]
 
+const MENTI_PALETTE = ['#3B66F5', '#00A88F', '#E85D75', '#F4A62A', '#7C5CFA', '#196CFF']
+
 function formatRelative(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
   if (diffSec < 60) return `${diffSec}s ago`
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`
   return `${Math.floor(diffSec / 86400)}d ago`
+}
+
+function formatCode(code: string): string {
+  const clean = String(code ?? '').replace(/\s+/g, '')
+  if (/^\d{6}$/.test(clean)) return `${clean.slice(0, 3)} ${clean.slice(3)}`
+  return code
 }
 
 function escapeCsv(val: string | number): string {
@@ -30,6 +39,23 @@ function escapeCsv(val: string | number): string {
     return `"${s.replace(/"/g, '""')}"`
   }
   return s
+}
+
+function FlatIcon({ children, className = 'h-4 w-4' }: { children: ReactNode; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
 }
 
 export function AdminDashboardClient() {
@@ -46,32 +72,39 @@ export function AdminDashboardClient() {
   const [error, setError] = useState('')
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [pitchView, setPitchView] = useState(false)
+  const [range, setRange] = useState<AdminDateRange>('14d')
   const [metricTab, setMetricTab] = useState<MetricTab>('visitors')
   const [copiedPitch, setCopiedPitch] = useState(false)
   const [hideSourceBanner, setHideSourceBanner] = useState(false)
 
-  const fetchStats = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const res = await fetch('/api/admin/stats', { cache: 'no-store' })
-      if (res.status === 401) {
-        setAuthenticated(false)
-        setData(null)
-        return
+  const fetchStats = useCallback(
+    async (targetRange?: AdminDateRange) => {
+      const activeRange = targetRange ?? range
+      setLoading(true)
+      setError('')
+      try {
+        const res = await fetch(`/api/admin/stats?range=${encodeURIComponent(activeRange)}`, {
+          cache: 'no-store',
+        })
+        if (res.status === 401) {
+          setAuthenticated(false)
+          setData(null)
+          return
+        }
+        if (!res.ok) {
+          setError('Could not load dashboard stats.')
+          return
+        }
+        const json = (await res.json()) as AdminDashboardData
+        setData(json)
+      } catch {
+        setError('Network error while loading metrics.')
+      } finally {
+        setLoading(false)
       }
-      if (!res.ok) {
-        setError('Could not load dashboard stats.')
-        return
-      }
-      const json = (await res.json()) as AdminDashboardData
-      setData(json)
-    } catch {
-      setError('Network error while loading metrics.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+    },
+    [range]
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -139,7 +172,7 @@ export function AdminDashboardClient() {
     if (!data) return
     const t = data.totals
     const summary = [
-      `aayahplay — Live Traction Summary`,
+      `aayahplay — Live Traction Summary (${data.rangeLabel})`,
       `• Unique Visitors: ${t.uniqueVisitors.toLocaleString()} (${data.today.visitors} today)`,
       `• Total Page Views: ${t.pageViews.toLocaleString()} (${data.today.pageViews} today)`,
       `• Live Quiz Sessions Hosted: ${t.roomsCreated.toLocaleString()} (${t.gamesCompleted} completed)`,
@@ -188,7 +221,7 @@ export function AdminDashboardClient() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `aayahplay-admin-metrics-${data.today.date}.csv`
+    a.download = `aayahplay-admin-metrics-${range}-${data.today.date}.csv`
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -198,8 +231,14 @@ export function AdminDashboardClient() {
   // ==================== CHECKING STATE ====================
   if (checking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-sm font-bold text-[#3B66F5]">
-        Checking admin access…
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#FAF9F6] text-[#101828]">
+        <div
+          className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#E4E7EC] border-t-[#3B66F5]"
+          aria-hidden="true"
+        />
+        <p className="text-sm font-bold tracking-[-0.01em] text-[#667085]">
+          Checking admin access…
+        </p>
       </div>
     )
   }
@@ -207,33 +246,53 @@ export function AdminDashboardClient() {
   // ==================== LOGIN GATE ====================
   if (!authenticated) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF9F6] px-4 py-10 text-[#101828]">
-        <div className="w-full max-w-sm rounded-2xl border border-[#E5E7EB] bg-white p-7 shadow-[0_24px_60px_-34px_rgba(16,24,40,0.2)]">
-          <div className="mb-6 flex items-center justify-between">
-            <Link href="/" className="text-xl font-extrabold tracking-[-0.04em] text-[#101828]">
+      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#FAF9F6] px-4 py-12 text-[#101828]">
+        <div className="fixed top-4 right-4 z-10">
+          <ThemeToggle />
+        </div>
+
+        <div className="w-full max-w-[400px] rounded-3xl border border-[#E4E7EC] bg-white p-8 shadow-[0_28px_70px_-34px_rgba(16,24,40,0.18)]">
+          <div className="flex items-center justify-between">
+            <Link href="/" className="text-2xl font-extrabold tracking-[-0.04em] text-[#101828]">
               aayah<span className="text-[#3B66F5]">play</span>
             </Link>
-            <span className="rounded-full bg-[#EEF4FF] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#3B66F5] uppercase">
+            <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-[10px] font-extrabold tracking-[0.1em] text-[#3B66F5] uppercase">
               Admin
             </span>
           </div>
 
-          <h1 className="text-xl font-extrabold tracking-[-0.02em]">Founder Dashboard</h1>
-          <p className="mt-1 text-xs leading-relaxed text-[#5B6472]">
-            Sign in to view live visitors, sessions, quiz activity, and pitch-ready traction metrics.
+          <div className="mt-7 flex items-center gap-3.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EEF4FF] text-[#3B66F5]">
+              <FlatIcon className="h-5 w-5">
+                <rect x="4" y="11" width="16" height="9" rx="2.5" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </FlatIcon>
+            </span>
+            <div>
+              <h1 className="text-xl font-extrabold tracking-[-0.03em] text-[#101828]">
+                Founder Dashboard
+              </h1>
+              <p className="text-xs font-medium text-[#667085]">
+                Live insights &amp; pitch-ready metrics
+              </p>
+            </div>
+          </div>
+
+          <p className="mt-4 text-[13px] leading-relaxed text-[#475467]">
+            Sign in to view real-time visitors, quiz sessions, player participation, and all-time PostHog analytics.
           </p>
 
           {!configured && (
-            <div className="mt-4 rounded-xl border border-[#FCD34D] bg-[#FEF3C7] p-3 text-xs font-medium text-[#92400E]">
+            <div className="mt-5 rounded-2xl border border-[#F5A623]/40 bg-[#FEF3C7] p-3.5 text-xs font-medium text-[#92400E]">
               Set <code className="font-mono font-bold">ADMIN_DASHBOARD_SECRET</code> in your environment variables and restart the server to unlock sign-in.
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="mt-5 space-y-3.5">
+          <form onSubmit={handleLogin} className="mt-6 space-y-4">
             <div>
               <label
                 htmlFor="admin-password"
-                className="mb-1.5 block text-[11px] font-bold tracking-wider text-[#475467] uppercase"
+                className="mb-2 block text-[11px] font-extrabold tracking-[0.08em] text-[#475467] uppercase"
               >
                 Admin Password
               </label>
@@ -246,12 +305,12 @@ export function AdminDashboardClient() {
                   placeholder="Enter admin password"
                   autoComplete="current-password"
                   disabled={!configured}
-                  className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 pr-14 text-sm font-medium text-[#101828] focus:border-[#3B66F5] focus:outline-none focus:ring-2 focus:ring-[#3B66F5]/20 disabled:opacity-50"
+                  className="w-full rounded-2xl border border-[#D0D5DD] bg-[#FAF9F6] px-4 py-3 pr-16 text-sm font-semibold text-[#101828] transition-colors focus:border-[#3B66F5] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3B66F5]/12 disabled:opacity-50"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPw(v => !v)}
-                  className="absolute right-3 text-xs font-bold text-[#667085] hover:text-[#101828]"
+                  className="absolute right-3 rounded-full px-2 py-1 text-xs font-bold text-[#667085] transition-colors hover:bg-[#F4F1EA] hover:text-[#101828]"
                 >
                   {showPw ? 'Hide' : 'Show'}
                 </button>
@@ -259,23 +318,33 @@ export function AdminDashboardClient() {
             </div>
 
             {authError && (
-              <p role="alert" className="text-xs font-semibold text-[#D92D20]">
+              <div
+                role="alert"
+                className="rounded-xl bg-[#FFF1F1] px-3.5 py-2.5 text-xs font-bold text-[#B42318]"
+              >
                 {authError}
-              </p>
+              </div>
             )}
 
             <button
               type="submit"
               disabled={!configured || authBusy || !password.trim()}
-              className="btn-slide w-full rounded-xl bg-[#3B66F5] py-2.5 text-sm font-extrabold text-white hover:bg-[#2E55DC] disabled:opacity-50"
+              className="btn-slide w-full rounded-full bg-[#3B66F5] py-3.5 text-sm font-extrabold text-white shadow-[0_12px_26px_-12px_rgba(59,102,245,0.6)] hover:bg-[#2E55DC] disabled:opacity-50"
             >
               {authBusy ? 'Signing in…' : 'Open Dashboard'}
             </button>
           </form>
 
-          <div className="mt-5 border-t border-[#E5E7EB] pt-4 text-center">
-            <Link href="/" className="text-xs font-semibold text-[#667085] hover:text-[#3B66F5]">
-              ← Back to aayahplay
+          <div className="mt-6 border-t border-[#E4E7EC] pt-5 text-center">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#667085] transition-colors hover:text-[#3B66F5]"
+            >
+              <FlatIcon className="h-3.5 w-3.5">
+                <path d="M19 12H5" />
+                <path d="M11 6l-6 6 6 6" />
+              </FlatIcon>
+              Back to aayahplay
             </Link>
           </div>
         </div>
@@ -287,9 +356,11 @@ export function AdminDashboardClient() {
   const activeTabMeta = METRIC_TABS.find(t => t.id === metricTab) ?? METRIC_TABS[0]
   const dailySeries: DailyMetricPoint[] = data?.daily ?? []
   const maxDailyVal = Math.max(1, ...dailySeries.map(d => d[metricTab]))
+  const activeMetricTotal = dailySeries.reduce((sum, d) => sum + d[metricTab], 0)
 
   const t = data?.totals
   const today = data?.today
+  const rangeLabel = data?.rangeLabel ?? ADMIN_DATE_RANGES.find(r => r.id === range)?.label ?? 'Last 14 Days'
 
   const kpis = [
     {
@@ -297,67 +368,127 @@ export function AdminDashboardClient() {
       value: t?.uniqueVisitors ?? 0,
       sub: `+${today?.visitors ?? 0} today`,
       color: '#3B66F5',
+      discBg: 'bg-[#EEF4FF]',
+      subTone: 'bg-[#EEF4FF] text-[#3B66F5]',
+      icon: (
+        <FlatIcon className="h-[18px] w-[18px]">
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 19c0-3.5 3.1-6 7-6s7 2.5 7 6" />
+        </FlatIcon>
+      ),
     },
     {
       label: 'Total Page Views',
       value: t?.pageViews ?? 0,
       sub: `+${today?.pageViews ?? 0} today`,
       color: '#7C5CFA',
+      discBg: 'bg-[#EEF2FF]',
+      subTone: 'bg-[#EEF2FF] text-[#1E3A8A]',
+      icon: (
+        <FlatIcon className="h-[18px] w-[18px]">
+          <path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6z" />
+          <circle cx="12" cy="12" r="2.5" />
+        </FlatIcon>
+      ),
     },
     {
       label: 'Sessions Hosted',
       value: t?.roomsCreated ?? 0,
-      sub: t?.liveRoomsNow ? `${t.liveRoomsNow} live right now` : `+${today?.roomsCreated ?? 0} today`,
+      sub: t?.liveRoomsNow ? `${t.liveRoomsNow} live now` : `+${today?.roomsCreated ?? 0} today`,
       color: '#00A88F',
+      discBg: 'bg-[#D1FAE5]',
+      subTone: 'bg-[#D1FAE5] text-[#047857]',
+      icon: (
+        <FlatIcon className="h-[18px] w-[18px]">
+          <rect x="3" y="4" width="18" height="13" rx="2.5" />
+          <path d="M8 20h8M12 17v3" />
+          <path d="M10 8.5l4.5 2.5-4.5 2.5v-5z" />
+        </FlatIcon>
+      ),
     },
     {
       label: 'Players Engaged',
       value: t?.playersJoined ?? 0,
       sub: `+${today?.playersJoined ?? 0} today`,
       color: '#E85D75',
+      discBg: 'bg-[#FFF1F1]',
+      subTone: 'bg-[#FFF1F1] text-[#B42318]',
+      icon: (
+        <FlatIcon className="h-[18px] w-[18px]">
+          <circle cx="9" cy="8.5" r="3" />
+          <path d="M3.5 18.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
+          <circle cx="16.5" cy="9.5" r="2.2" />
+          <path d="M15.8 14c2.4.3 4.2 2 4.2 4.5" />
+        </FlatIcon>
+      ),
     },
     {
       label: 'Questions Answered',
       value: t?.answersSubmitted ?? 0,
       sub: `${t?.accuracyPct ?? 0}% accuracy`,
       color: '#F4A62A',
+      discBg: 'bg-[#FEF3C7]',
+      subTone: 'bg-[#FEF3C7] text-[#92400E]',
+      icon: (
+        <FlatIcon className="h-[18px] w-[18px]">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M8.5 12.2l2.3 2.3 4.7-4.9" />
+        </FlatIcon>
+      ),
     },
     {
       label: 'Avg Players / Room',
       value: t?.avgPlayersPerSession ?? 0,
-      sub: `${t?.gamesCompleted ?? 0} games finished`,
+      sub: `${t?.gamesCompleted ?? 0} completed`,
       color: '#101828',
+      discBg: 'bg-[#F4F1EA]',
+      subTone: 'bg-[#F4F1EA] text-[#475467]',
+      icon: (
+        <FlatIcon className="h-[18px] w-[18px]">
+          <path d="M4 20V11" />
+          <path d="M10 20V6" />
+          <path d="M16 20v-7" />
+          <path d="M22 20H2" />
+        </FlatIcon>
+      ),
     },
   ]
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#101828]">
-      {/* Sticky Top Action Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-md">
+      {/* Sleek Mentimeter Sticky Pill Header */}
+      <header className="sticky top-0 z-30 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="text-lg font-extrabold tracking-[-0.04em] text-[#101828]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link href="/" className="text-xl font-extrabold tracking-[-0.04em] text-[#101828]">
               aayah<span className="text-[#3B66F5]">play</span>
             </Link>
-            <span className="rounded-full bg-[#EEF4FF] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#3B66F5] uppercase">
-              {pitchView ? 'Pitch View' : 'Admin'}
+            <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-[10px] font-extrabold tracking-[0.08em] text-[#3B66F5] uppercase">
+              {pitchView ? 'Pitch View' : 'Analytics'}
             </span>
             {data && (
               <span
-                className={`hidden items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold sm:inline-flex ${
+                className={`hidden items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold sm:inline-flex ${
                   data.source.posthogConnected
-                    ? 'bg-[#DCFCE7] text-[#047857]'
+                    ? 'bg-[#D1FAE5] text-[#047857]'
                     : 'bg-[#FEF3C7] text-[#92400E]'
                 }`}
               >
-                {data.source.posthogConnected
-                  ? 'All-Time PostHog + Live Redis'
-                  : 'Live Redis Only'}
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor: data.source.posthogConnected ? '#00A88F' : '#F4A62A',
+                  }}
+                />
+                {data.source.posthogConnected ? 'All-Time PostHog + Live Redis' : 'Live Redis Only'}
               </span>
             )}
             {t && t.liveRoomsNow > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-bold text-[#047857]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#00A88F]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D1FAE5] px-3 py-1 text-[11px] font-bold text-[#047857]">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#00A88F] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#00A88F]" />
+                </span>
                 {t.liveRoomsNow} live
               </span>
             )}
@@ -368,12 +499,16 @@ export function AdminDashboardClient() {
               <button
                 type="button"
                 onClick={() => setAutoRefresh(v => !v)}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
                   autoRefresh
-                    ? 'border-[#00A88F] bg-[#DCFCE7]/60 text-[#047857]'
-                    : 'border-[#E5E7EB] bg-white text-[#475467]'
+                    ? 'border-[#00A88F]/40 bg-[#D1FAE5] text-[#047857]'
+                    : 'border-[#E4E7EC] bg-white text-[#475467] hover:bg-[#FAF9F6]'
                 }`}
               >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: autoRefresh ? '#00A88F' : '#94A3B8' }}
+                />
                 {autoRefresh ? 'Live 15s' : 'Paused'}
               </button>
             )}
@@ -381,17 +516,17 @@ export function AdminDashboardClient() {
               type="button"
               onClick={() => void fetchStats()}
               disabled={loading}
-              className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-bold text-[#101828] hover:border-[#3B66F5] disabled:opacity-50"
+              className="rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#3B66F5] hover:text-[#3B66F5] disabled:opacity-50"
             >
               {loading ? 'Refreshing…' : 'Refresh'}
             </button>
             <button
               type="button"
               onClick={() => setPitchView(v => !v)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
                 pitchView
                   ? 'border-[#3B66F5] bg-[#3B66F5] text-white'
-                  : 'border-[#E5E7EB] bg-white text-[#101828] hover:border-[#3B66F5]'
+                  : 'border-[#E4E7EC] bg-white text-[#101828] hover:border-[#3B66F5] hover:text-[#3B66F5]'
               }`}
             >
               {pitchView ? 'Exit Pitch View' : 'Pitch View'}
@@ -399,15 +534,15 @@ export function AdminDashboardClient() {
             <button
               type="button"
               onClick={() => void handleCopyPitch()}
-              className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-bold text-[#101828] hover:border-[#3B66F5]"
+              className="rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#3B66F5] hover:text-[#3B66F5]"
             >
-              {copiedPitch ? 'Copied Summary!' : 'Copy Pitch Summary'}
+              {copiedPitch ? 'Copied Summary!' : 'Copy Summary'}
             </button>
             {!pitchView && (
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="rounded-lg bg-[#101828] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1E293B]"
+                className="rounded-full bg-[#101828] px-3.5 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90"
               >
                 Export CSV
               </button>
@@ -416,7 +551,7 @@ export function AdminDashboardClient() {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-bold text-[#667085] hover:border-[#E85D75] hover:text-[#D92D20]"
+              className="rounded-full border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-bold text-[#667085] transition-colors hover:border-[#E85D75] hover:text-[#D92D20]"
             >
               Sign Out
             </button>
@@ -424,108 +559,199 @@ export function AdminDashboardClient() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {/* Heading */}
-        <div className="flex flex-wrap items-end justify-between gap-2">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6 sm:py-10 lg:px-8">
+        {/* Editorial Heading & Segmented Date Range Pill Bar */}
+        <section className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+            <p className="text-[11px] font-extrabold tracking-[0.14em] text-[#3B66F5] uppercase">
+              aayahplay insights · {rangeLabel}
+            </p>
+            <h1 className="mt-1.5 text-3xl font-extrabold tracking-[-0.035em] text-[#101828] sm:text-4xl">
               {pitchView ? 'aayahplay Traction Overview' : 'Platform Analytics'}
             </h1>
-            <p className="mt-1 text-xs text-[#5B6472] sm:text-sm">
+            <p className="mt-2 max-w-2xl text-sm text-[#475467]">
               {data?.source.posthogSince
                 ? `All-time data since ${new Date(`${data.source.posthogSince}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} — merged with live Redis activity.`
                 : pitchView
                   ? 'Live usage snapshot across Qur’an, Sahih Hadith, Sahabah & General Knowledge quizzes.'
-                  : 'Real-time visitors, quiz sessions, engagement breakdowns, and activity feed stored in Redis.'}
+                  : 'Real-time visitors, quiz sessions, engagement breakdowns, and activity feed.'}
             </p>
           </div>
-          {data && (
-            <p className="text-[11px] font-semibold text-[#667085] tabular-nums">
-              Updated {new Date(data.generatedAt).toLocaleTimeString()}
-            </p>
-          )}
-        </div>
+
+          <div className="flex flex-col items-start gap-2 lg:items-end">
+            <div
+              className="flex flex-wrap gap-1 rounded-full border border-[#E4E7EC] bg-[#F4F1EA] p-1"
+              role="group"
+              aria-label="Select date range"
+            >
+              {ADMIN_DATE_RANGES.map(opt => {
+                const active = range === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setRange(opt.id)
+                      void fetchStats(opt.id)
+                    }}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
+                      active
+                        ? 'bg-[#3B66F5] text-white shadow-[0_6px_16px_-8px_rgba(59,102,245,0.7)]'
+                        : 'text-[#475467] hover:bg-white hover:text-[#101828]'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                )
+              })}
+            </div>
+            {data && (
+              <p className="text-[11px] font-semibold text-[#667085] tabular-nums">
+                Updated {new Date(data.generatedAt).toLocaleTimeString()} · UTC daily buckets
+              </p>
+            )}
+          </div>
+        </section>
 
         {error && (
-          <div role="alert" className="rounded-xl border border-[#FECACA] bg-[#FFF1F1] px-4 py-3 text-xs font-semibold text-[#B42318]">
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 rounded-2xl border border-[#E85D75]/40 bg-[#FFF1F1] px-4 py-3 text-xs font-bold text-[#B42318]"
+          >
+            <FlatIcon className="h-4 w-4 shrink-0">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v4M12 16h.01" />
+            </FlatIcon>
             {error}
           </div>
         )}
 
         {data && !data.source.posthogConnected && !pitchView && !hideSourceBanner && (
-          <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#FCD34D] bg-[#FEF3C7]/70 px-4 py-3.5 text-xs text-[#78350F]">
-            <div className="max-w-3xl space-y-1">
-              <p className="font-extrabold">
-                Connect historical PostHog data from launch till now
-              </p>
-              <p className="leading-relaxed">
-                {data.source.posthogError ? (
-                  <>PostHog query error: <strong>{data.source.posthogError}</strong>. </>
-                ) : (
-                  <>Currently showing real-time Redis metrics only. To pull every historical visitor, session, and answer since launch, add these two environment variables to <code className="font-mono font-bold">.env.local</code> and Vercel:</>
-                )}
-              </p>
-              <p className="font-mono text-[11px] font-bold">
-                POSTHOG_PERSONAL_API_KEY=phx_... (with query:read scope) &nbsp;·&nbsp; POSTHOG_PROJECT_ID=12345
-              </p>
+          <div className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-[#F5A623]/40 bg-[#FEF3C7] px-5 py-4 text-xs text-[#92400E]">
+            <div className="flex max-w-3xl items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#92400E]">
+                <FlatIcon className="h-4 w-4">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v4M12 16h.01" />
+                </FlatIcon>
+              </span>
+              <div className="space-y-1">
+                <p className="text-sm font-extrabold">
+                  Connect historical PostHog data from launch till now
+                </p>
+                <p className="leading-relaxed">
+                  {data.source.posthogError ? (
+                    <>
+                      PostHog query error: <strong>{data.source.posthogError}</strong>.{' '}
+                    </>
+                  ) : (
+                    <>
+                      Currently showing real-time Redis metrics only. To pull every historical visitor, session, and answer since launch, add these two variables to{' '}
+                      <code className="font-mono font-bold">.env.local</code> and Vercel:
+                    </>
+                  )}
+                </p>
+                <p className="pt-0.5 font-mono text-[11px] font-bold">
+                  POSTHOG_PERSONAL_API_KEY=phx_... (query:read scope) &nbsp;·&nbsp; POSTHOG_PROJECT_ID=837169
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setHideSourceBanner(true)}
-              className="shrink-0 rounded-lg border border-[#F59E0B]/40 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-[#92400E] hover:bg-white"
+              className="shrink-0 rounded-full border border-[#F5A623]/40 bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#92400E] transition-colors hover:bg-[#FAF9F6]"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {/* 6 Headline KPI Cards */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {/* 6 Open Mentimeter KPI Cards */}
+        <section className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
           {kpis.map(k => (
             <div
               key={k.label}
-              className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-sm"
+              className="flex flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-white p-5 transition-shadow hover:shadow-[0_14px_34px_-22px_rgba(16,24,40,0.22)]"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: k.color }}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${k.discBg}`}
+                  style={{ color: k.color === '#101828' ? undefined : k.color }}
+                >
+                  {k.icon}
+                </span>
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: k.color === '#101828' ? '#667085' : k.color }}
+                  aria-hidden="true"
                 />
-                <span className="truncate text-[11px] font-bold text-[#667085]">
-                  {k.label}
+              </div>
+              <div className="mt-4">
+                <p className="text-[11px] font-bold text-[#667085]">{k.label}</p>
+                <p className="mt-1 text-3xl font-extrabold tracking-[-0.035em] text-[#101828] tabular-nums sm:text-[34px]">
+                  {typeof k.value === 'number' ? k.value.toLocaleString() : k.value}
+                </p>
+                <span
+                  className={`mt-2.5 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${k.subTone}`}
+                >
+                  {k.sub}
                 </span>
               </div>
-              <p className="mt-2 text-2xl font-extrabold tracking-[-0.03em] text-[#101828] tabular-nums sm:text-3xl">
-                {typeof k.value === 'number' ? k.value.toLocaleString() : k.value}
-              </p>
-              <p className="mt-1 text-[11px] font-semibold text-[#047857] tabular-nums">
-                {k.sub}
-              </p>
             </div>
           ))}
         </section>
 
-        {/* 14-Day Interactive Activity Chart */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Iconic Hairline-Baseline Mentimeter Vertical Column Chart */}
+        <section className="rounded-3xl border border-[#E4E7EC] bg-white p-6 sm:p-8">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
-              <h2 className="text-base font-extrabold">Last 14 Days</h2>
-              <p className="text-xs text-[#667085]">Daily platform activity (UTC)</p>
+              <div className="flex flex-wrap items-baseline gap-3">
+                <h2 className="text-xl font-extrabold tracking-[-0.025em] text-[#101828] sm:text-2xl">
+                  {rangeLabel}
+                </h2>
+                <span
+                  className="text-2xl font-extrabold tracking-[-0.03em] tabular-nums sm:text-3xl"
+                  style={{ color: activeTabMeta.color }}
+                >
+                  {activeMetricTotal.toLocaleString()}
+                </span>
+                <span className="text-xs font-bold text-[#667085]">
+                  {activeTabMeta.label.toLowerCase()} in range
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-medium text-[#667085]">
+                {dailySeries.length === 1
+                  ? `${dailySeries[0].label} (UTC)`
+                  : `Daily ${activeTabMeta.label.toLowerCase()} · ${dailySeries.length} days (UTC)`}
+              </p>
             </div>
-            <div className="flex flex-wrap gap-1 rounded-lg border border-[#E5E7EB] bg-[#FAF9F6] p-1">
+
+            <div
+              className="flex flex-wrap gap-1 rounded-full border border-[#E4E7EC] bg-[#F4F1EA] p-1"
+              role="tablist"
+              aria-label="Chart metric selector"
+            >
               {METRIC_TABS.map(tab => {
                 const active = metricTab === tab.id
                 return (
                   <button
                     key={tab.id}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
                     onClick={() => setMetricTab(tab.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
                       active
                         ? 'bg-white text-[#101828] shadow-sm'
                         : 'text-[#667085] hover:text-[#101828]'
                     }`}
                   >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: tab.color }}
+                      aria-hidden="true"
+                    />
                     {tab.label}
                   </button>
                 )
@@ -533,64 +759,129 @@ export function AdminDashboardClient() {
             </div>
           </div>
 
-          <div className="mt-6 grid h-48 grid-cols-14 items-end gap-1.5 border-b border-[#E5E7EB] pb-0 sm:h-56 sm:gap-2.5">
+          <div
+            className={`mt-8 flex h-56 items-end border-b-2 border-[#E4E7EC] sm:h-64 ${
+              dailySeries.length === 1
+                ? 'justify-center'
+                : dailySeries.length <= 7
+                  ? 'justify-center gap-3 sm:gap-5'
+                  : 'gap-1.5 sm:gap-2'
+            }`}
+          >
             {dailySeries.map(d => {
               const val = d[metricTab]
-              const pct = val > 0 ? Math.max(8, Math.round((val / maxDailyVal) * 100)) : 2
+              const pct = val > 0 ? Math.max(9, Math.round((val / maxDailyVal) * 100)) : 3
+              const showDirectLabel = dailySeries.length <= 14 && (val > 0 || dailySeries.length === 1)
               return (
                 <div
                   key={d.date}
-                  className="group relative flex h-full flex-col items-center justify-end"
+                  className={`group relative flex h-full flex-col items-center justify-end ${
+                    dailySeries.length === 1
+                      ? 'w-28 sm:w-40'
+                      : dailySeries.length <= 7
+                        ? 'max-w-[110px] min-w-0 flex-1'
+                        : 'min-w-0 flex-1'
+                  }`}
                   title={`${d.label}: ${val.toLocaleString()} ${activeTabMeta.label.toLowerCase()}`}
                 >
-                  <span className="mb-1 hidden text-[10px] font-bold text-[#475467] tabular-nums group-hover:block sm:block sm:opacity-0 sm:group-hover:opacity-100">
-                    {val > 0 ? val : ''}
+                  <span
+                    className={`mb-1.5 text-xs font-extrabold tabular-nums transition-opacity ${
+                      showDirectLabel
+                        ? 'text-[#101828] opacity-100'
+                        : 'text-[#475467] opacity-0 group-hover:opacity-100'
+                    }`}
+                  >
+                    {val.toLocaleString()}
                   </span>
                   <div
-                    className="w-full rounded-t-md transition-all duration-300"
+                    className={`w-full rounded-t-md transition-all duration-300 ${
+                      val > 0 ? '' : 'bg-[#F4F1EA]'
+                    }`}
                     style={{
                       height: `${pct}%`,
-                      backgroundColor: val > 0 ? activeTabMeta.color : '#E5E7EB',
-                      opacity: val > 0 ? 0.92 : 0.45,
+                      backgroundColor: val > 0 ? activeTabMeta.color : undefined,
+                      opacity: val > 0 ? 0.96 : 0.75,
                     }}
                   />
                 </div>
               )
             })}
           </div>
-          <div className="mt-2 grid grid-cols-14 gap-1 text-center text-[9px] font-semibold text-[#667085] sm:text-[10px]">
-            {dailySeries.map((d, idx) => (
-              <span key={d.date} className={idx % 2 === 0 || idx === dailySeries.length - 1 ? 'truncate' : 'opacity-0 sm:opacity-100 truncate'}>
-                {d.label.replace(/\s.*/, '') === d.label ? d.label : d.label.split(' ')[1]}
-              </span>
-            ))}
+
+          <div
+            className={`mt-3 flex text-center text-[10px] font-bold text-[#667085] sm:text-[11px] ${
+              dailySeries.length === 1
+                ? 'justify-center'
+                : dailySeries.length <= 7
+                  ? 'justify-center gap-3 sm:gap-5'
+                  : 'gap-1.5 sm:gap-2'
+            }`}
+          >
+            {dailySeries.map((d, idx) => {
+              const total = dailySeries.length
+              const step = total <= 14 ? 1 : total <= 31 ? 5 : Math.ceil(total / 8)
+              const showLabel = idx === 0 || idx === total - 1 || idx % step === 0
+              const shortText =
+                total <= 7 ? d.label : total <= 14 ? (d.label.split(' ')[1] ?? d.label) : d.label
+              return (
+                <span
+                  key={d.date}
+                  className={`truncate tabular-nums ${
+                    total === 1
+                      ? 'w-28 sm:w-40'
+                      : total <= 7
+                        ? 'max-w-[110px] min-w-0 flex-1'
+                        : 'min-w-0 flex-1'
+                  } ${showLabel ? 'opacity-100' : 'opacity-0'}`}
+                >
+                  {shortText}
+                </span>
+              )
+            })}
           </div>
         </section>
 
-        {/* 3 Usage Breakdown Cards */}
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {/* 3 Mentimeter Racing Horizontal Bar Breakdown Cards */}
+        <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           {/* Top Quiz Modes */}
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-            <h2 className="text-sm font-extrabold">Top Quiz Modes</h2>
-            <p className="mt-0.5 text-xs text-[#667085]">
-              {t?.decksGenerated ?? 0} total decks generated
-            </p>
-            <div className="mt-4 space-y-2.5">
+          <div className="rounded-3xl border border-[#E4E7EC] bg-white p-6">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold tracking-[-0.02em] text-[#101828]">
+                  Top Quiz Modes
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-[#667085]">
+                  {(t?.decksGenerated ?? 0).toLocaleString()} total decks generated
+                </p>
+              </div>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EEF4FF] text-[#3B66F5]">
+                <FlatIcon className="h-4 w-4">
+                  <path d="M4 6h16M4 12h10M4 18h13" />
+                </FlatIcon>
+              </span>
+            </div>
+
+            <div className="mt-5 space-y-3.5">
               {(data?.topModes ?? []).length === 0 ? (
-                <p className="py-4 text-xs text-[#667085]">No decks generated yet.</p>
+                <p className="py-6 text-center text-xs font-medium text-[#667085]">
+                  No decks generated yet.
+                </p>
               ) : (
-                (data?.topModes ?? []).slice(0, 6).map(item => (
+                (data?.topModes ?? []).slice(0, 6).map((item, idx) => (
                   <div key={item.key}>
-                    <div className="mb-1 flex items-center justify-between text-xs font-bold">
-                      <span className="truncate">{item.label}</span>
+                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
+                      <span className="truncate text-[#101828]">{item.label}</span>
                       <span className="shrink-0 text-[#475467] tabular-nums">
-                        {item.count} ({item.pct}%)
+                        {item.count.toLocaleString()} · {item.pct}%
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F2F6]">
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-[#F4F1EA]">
                       <div
-                        className="h-full rounded-full bg-[#3B66F5]"
-                        style={{ width: `${Math.max(4, item.pct)}%` }}
+                        className="bar-animate h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(5, item.pct)}%`,
+                          backgroundColor: MENTI_PALETTE[idx % MENTI_PALETTE.length],
+                        }}
                       />
                     </div>
                   </div>
@@ -599,26 +890,46 @@ export function AdminDashboardClient() {
             </div>
           </div>
 
-          {/* Top Pages */}
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-            <h2 className="text-sm font-extrabold">Top Pages Visited</h2>
-            <p className="mt-0.5 text-xs text-[#667085]">Across all visitors</p>
-            <div className="mt-4 space-y-2.5">
+          {/* Top Pages Visited */}
+          <div className="rounded-3xl border border-[#E4E7EC] bg-white p-6">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold tracking-[-0.02em] text-[#101828]">
+                  Top Pages Visited
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-[#667085]">
+                  Across all tracked visitors
+                </p>
+              </div>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-[#7C5CFA]">
+                <FlatIcon className="h-4 w-4">
+                  <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                  <path d="M3 9h18" />
+                </FlatIcon>
+              </span>
+            </div>
+
+            <div className="mt-5 space-y-3.5">
               {(data?.topPages ?? []).length === 0 ? (
-                <p className="py-4 text-xs text-[#667085]">No page views recorded yet.</p>
+                <p className="py-6 text-center text-xs font-medium text-[#667085]">
+                  No page views recorded yet.
+                </p>
               ) : (
-                (data?.topPages ?? []).slice(0, 6).map(item => (
+                (data?.topPages ?? []).slice(0, 6).map((item, idx) => (
                   <div key={item.key}>
-                    <div className="mb-1 flex items-center justify-between text-xs font-bold">
-                      <span className="truncate">{item.label}</span>
+                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
+                      <span className="truncate text-[#101828]">{item.label}</span>
                       <span className="shrink-0 text-[#475467] tabular-nums">
-                        {item.count} ({item.pct}%)
+                        {item.count.toLocaleString()} · {item.pct}%
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F2F6]">
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-[#F4F1EA]">
                       <div
-                        className="h-full rounded-full bg-[#7C5CFA]"
-                        style={{ width: `${Math.max(4, item.pct)}%` }}
+                        className="bar-animate h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(5, item.pct)}%`,
+                          backgroundColor: MENTI_PALETTE[(idx + 4) % MENTI_PALETTE.length],
+                        }}
                       />
                     </div>
                   </div>
@@ -627,42 +938,68 @@ export function AdminDashboardClient() {
             </div>
           </div>
 
-          {/* Match Formats & Engagement */}
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-            <h2 className="text-sm font-extrabold">Formats &amp; Engagement</h2>
-            <p className="mt-0.5 text-xs text-[#667085]">How rooms play together</p>
+          {/* Formats & Engagement */}
+          <div className="rounded-3xl border border-[#E4E7EC] bg-white p-6">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold tracking-[-0.02em] text-[#101828]">
+                  Formats &amp; Engagement
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-[#667085]">
+                  How rooms play together
+                </p>
+              </div>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#D1FAE5] text-[#00A88F]">
+                <FlatIcon className="h-4 w-4">
+                  <path d="M12 20c4.4 0 8-3.1 8-7s-3.6-7-8-7-8 3.1-8 7c0 1.7.7 3.3 1.9 4.5L5 21l3.6-1.4c1.1.3 2.2.4 3.4.4z" />
+                </FlatIcon>
+              </span>
+            </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-[#FAF9F6] p-2.5">
-                <p className="text-lg font-extrabold text-[#00A88F] tabular-nums">
-                  {t?.gamesCompleted ?? 0}
+            <div className="mt-5 grid grid-cols-3 gap-2.5 text-center">
+              <div className="rounded-2xl bg-[#FAF9F6] px-2 py-3">
+                <p className="text-xl font-extrabold text-[#00A88F] tabular-nums">
+                  {(t?.gamesCompleted ?? 0).toLocaleString()}
                 </p>
-                <p className="text-[10px] font-bold text-[#667085]">Completed</p>
+                <p className="mt-0.5 text-[10px] font-bold text-[#667085]">Completed</p>
               </div>
-              <div className="rounded-xl bg-[#FAF9F6] p-2.5">
-                <p className="text-lg font-extrabold text-[#3B66F5] tabular-nums">
-                  {t?.chatMessages ?? 0}
+              <div className="rounded-2xl bg-[#FAF9F6] px-2 py-3">
+                <p className="text-xl font-extrabold text-[#3B66F5] tabular-nums">
+                  {(t?.chatMessages ?? 0).toLocaleString()}
                 </p>
-                <p className="text-[10px] font-bold text-[#667085]">Chat Msgs</p>
+                <p className="mt-0.5 text-[10px] font-bold text-[#667085]">Chat Msgs</p>
               </div>
-              <div className="rounded-xl bg-[#FAF9F6] p-2.5">
-                <p className="text-lg font-extrabold text-[#E85D75] tabular-nums">
-                  {t?.reactionsSent ?? 0}
+              <div className="rounded-2xl bg-[#FAF9F6] px-2 py-3">
+                <p className="text-xl font-extrabold text-[#E85D75] tabular-nums">
+                  {(t?.reactionsSent ?? 0).toLocaleString()}
                 </p>
-                <p className="text-[10px] font-bold text-[#667085]">Reactions</p>
+                <p className="mt-0.5 text-[10px] font-bold text-[#667085]">Reactions</p>
               </div>
             </div>
 
-            <div className="mt-4 space-y-2">
+            <div className="mt-5 space-y-3">
               {(data?.formats ?? []).length === 0 ? (
-                <p className="text-xs text-[#667085]">No rooms hosted yet.</p>
+                <p className="py-3 text-center text-xs font-medium text-[#667085]">
+                  No rooms hosted yet.
+                </p>
               ) : (
-                (data?.formats ?? []).map(f => (
-                  <div key={f.key} className="flex items-center justify-between text-xs font-bold">
-                    <span>{f.label}</span>
-                    <span className="rounded-full bg-[#F1F2F6] px-2 py-0.5 text-[#475467] tabular-nums">
-                      {f.count} ({f.pct}%)
-                    </span>
+                (data?.formats ?? []).map((f, idx) => (
+                  <div key={f.key}>
+                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
+                      <span className="truncate text-[#101828]">{f.label}</span>
+                      <span className="shrink-0 text-[#475467] tabular-nums">
+                        {f.count.toLocaleString()} · {f.pct}%
+                      </span>
+                    </div>
+                    <div className="h-3 w-full overflow-hidden rounded-full bg-[#F4F1EA]">
+                      <div
+                        className="bar-animate h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(5, f.pct)}%`,
+                          backgroundColor: MENTI_PALETTE[(idx + 1) % MENTI_PALETTE.length],
+                        }}
+                      />
+                    </div>
                   </div>
                 ))
               )}
@@ -670,65 +1007,81 @@ export function AdminDashboardClient() {
           </div>
         </section>
 
-        {/* Recent Sessions Table */}
-        <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-          <div className="mb-4 flex items-center justify-between">
+        {/* Editorial Recent Sessions Table */}
+        <section className="rounded-3xl border border-[#E4E7EC] bg-white p-6 sm:p-7">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-extrabold">Recent Sessions</h2>
-              <p className="text-xs text-[#667085]">Latest live and completed rooms</p>
+              <h2 className="text-lg font-extrabold tracking-[-0.025em] text-[#101828]">
+                Recent Sessions
+              </h2>
+              <p className="mt-0.5 text-xs font-medium text-[#667085]">
+                Latest live and completed rooms
+              </p>
             </div>
-            <span className="rounded-full bg-[#F1F2F6] px-2.5 py-0.5 text-[11px] font-bold text-[#475467] tabular-nums">
+            <span className="rounded-full bg-[#F4F1EA] px-3 py-1 text-[11px] font-bold text-[#475467] tabular-nums">
               {(data?.recentSessions ?? []).length} shown
             </span>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table className="w-full min-w-[680px] text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E5E7EB] text-[10px] font-bold tracking-wider text-[#667085] uppercase">
-                  <th className="pb-2.5 pr-3">Code</th>
-                  <th className="pb-2.5 pr-3">Quiz Title</th>
-                  <th className="pb-2.5 pr-3">Format</th>
-                  <th className="pb-2.5 pr-3">Players</th>
-                  <th className="pb-2.5 pr-3">Answers</th>
-                  <th className="pb-2.5 pr-3">Q&apos;s</th>
-                  <th className="pb-2.5 pr-3">When</th>
-                  <th className="pb-2.5 text-right">Status</th>
+                <tr className="border-b-2 border-[#E4E7EC] text-[10px] font-extrabold tracking-[0.08em] text-[#667085] uppercase">
+                  <th className="pb-3 pr-4">Code</th>
+                  <th className="pb-3 pr-4">Quiz Title</th>
+                  <th className="pb-3 pr-4">Format</th>
+                  <th className="pb-3 pr-4">Players</th>
+                  <th className="pb-3 pr-4">Answers</th>
+                  <th className="pb-3 pr-4">Q&apos;s</th>
+                  <th className="pb-3 pr-4">When</th>
+                  <th className="pb-3 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
+              <tbody>
                 {(data?.recentSessions ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-[#667085]">
+                    <td colSpan={8} className="py-10 text-center text-sm font-medium text-[#667085]">
                       No sessions recorded yet — host a game to see live stats populate here.
                     </td>
                   </tr>
                 ) : (
                   (data?.recentSessions ?? []).slice(0, pitchView ? 10 : 25).map(s => (
-                    <tr key={`${s.code}-${s.createdAt}`} className="font-medium">
-                      <td className="py-3 pr-3 font-mono font-bold text-[#3B66F5] tabular-nums">
-                        {s.code}
+                    <tr
+                      key={`${s.code}-${s.createdAt}`}
+                      className="border-b border-[#E4E7EC] font-medium transition-colors last:border-b-0 hover:bg-[#FAF9F6]"
+                    >
+                      <td className="py-3.5 pr-4">
+                        <span className="inline-flex rounded-lg bg-[#EEF4FF] px-2.5 py-1 font-mono text-[11px] font-extrabold tracking-[0.06em] text-[#3B66F5] tabular-nums">
+                          {formatCode(s.code)}
+                        </span>
                       </td>
-                      <td className="py-3 pr-3 font-bold text-[#101828] max-w-[220px] truncate">
+                      <td className="max-w-[240px] truncate py-3.5 pr-4 font-bold text-[#101828]">
                         {s.title}
                       </td>
-                      <td className="py-3 pr-3 text-[#475467]">{s.format}</td>
-                      <td className="py-3 pr-3 font-bold tabular-nums">{s.playersJoined}</td>
-                      <td className="py-3 pr-3 tabular-nums">{s.answersSubmitted}</td>
-                      <td className="py-3 pr-3 tabular-nums">{s.questionCount}</td>
-                      <td className="py-3 pr-3 text-[#667085] tabular-nums">
+                      <td className="py-3.5 pr-4 text-[#475467]">{s.format}</td>
+                      <td className="py-3.5 pr-4 font-extrabold text-[#101828] tabular-nums">
+                        {s.playersJoined}
+                      </td>
+                      <td className="py-3.5 pr-4 text-[#475467] tabular-nums">
+                        {s.answersSubmitted}
+                      </td>
+                      <td className="py-3.5 pr-4 text-[#475467] tabular-nums">{s.questionCount}</td>
+                      <td className="py-3.5 pr-4 text-[#667085] tabular-nums">
                         {formatRelative(s.createdAt)}
                       </td>
-                      <td className="py-3 text-right">
+                      <td className="py-3.5 text-right">
                         <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-[0.05em] uppercase ${
                             s.status === 'live'
-                              ? 'bg-[#DCFCE7] text-[#047857]'
+                              ? 'bg-[#D1FAE5] text-[#047857]'
                               : s.status === 'completed'
                                 ? 'bg-[#EEF4FF] text-[#3B66F5]'
-                                : 'bg-[#F1F2F6] text-[#667085]'
+                                : 'bg-[#F4F1EA] text-[#667085]'
                           }`}
                         >
+                          {s.status === 'live' && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#00A88F]" />
+                          )}
                           {s.status}
                         </span>
                       </td>
@@ -740,48 +1093,67 @@ export function AdminDashboardClient() {
           </div>
         </section>
 
-        {/* Live Activity Feed (hidden in Pitch View) */}
+        {/* Timeline Live Activity Feed (hidden in Pitch View) */}
         {!pitchView && (
-          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-extrabold">Live Activity Feed</h2>
-              <span className="text-[11px] font-semibold text-[#667085]">Latest 25 events</span>
+          <section className="rounded-3xl border border-[#E4E7EC] bg-white p-6 sm:p-7">
+            <div className="mb-5 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-extrabold tracking-[-0.025em] text-[#101828]">
+                  Live Activity Feed
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-[#667085]">
+                  Real-time stream across rooms, players &amp; decks
+                </p>
+              </div>
+              <span className="rounded-full bg-[#F4F1EA] px-3 py-1 text-[11px] font-bold text-[#475467]">
+                Latest 25 events
+              </span>
             </div>
+
             {(data?.recentEvents ?? []).length === 0 ? (
-              <p className="py-4 text-xs text-[#667085]">No events recorded yet.</p>
+              <p className="py-8 text-center text-sm font-medium text-[#667085]">
+                No events recorded yet.
+              </p>
             ) : (
-              <ul className="divide-y divide-[#E5E7EB]">
-                {(data?.recentEvents ?? []).slice(0, 25).map(ev => {
-                  const dot =
-                    ev.type === 'room_created'
-                      ? '#00A88F'
-                      : ev.type === 'player_joined'
-                        ? '#E85D75'
-                        : ev.type === 'game_finished'
-                          ? '#3B66F5'
-                          : ev.type === 'deck_generated'
-                            ? '#F4A62A'
-                            : '#7C5CFA'
-                  return (
-                    <li
-                      key={ev.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
+              <div className="relative">
+                <div
+                  className="absolute top-3 bottom-3 left-[11px] w-[2px] rounded-full bg-[#F4F1EA]"
+                  aria-hidden="true"
+                />
+                <ul className="space-y-1">
+                  {(data?.recentEvents ?? []).slice(0, 25).map(ev => {
+                    const dot =
+                      ev.type === 'room_created'
+                        ? '#00A88F'
+                        : ev.type === 'player_joined'
+                          ? '#E85D75'
+                          : ev.type === 'game_finished'
+                            ? '#3B66F5'
+                            : ev.type === 'deck_generated'
+                              ? '#F4A62A'
+                              : '#7C5CFA'
+                    return (
+                      <li
+                        key={ev.id}
+                        className="relative flex flex-wrap items-center justify-between gap-2 rounded-2xl py-2.5 pr-3 pl-8 text-xs transition-colors hover:bg-[#FAF9F6]"
+                      >
                         <span
-                          className="h-2 w-2 shrink-0 rounded-full"
+                          className="absolute left-[7px] z-10 h-2.5 w-2.5 rounded-full"
                           style={{ backgroundColor: dot }}
+                          aria-hidden="true"
                         />
-                        <span className="font-bold text-[#101828]">{ev.label}</span>
-                        <span className="truncate text-[#667085]">{ev.detail}</span>
-                      </div>
-                      <span className="shrink-0 text-[11px] font-semibold text-[#8C94A2] tabular-nums">
-                        {formatRelative(ev.at)}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                          <span className="font-extrabold text-[#101828]">{ev.label}</span>
+                          <span className="truncate text-[#475467]">{ev.detail}</span>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[#F4F1EA] px-2.5 py-0.5 text-[11px] font-bold text-[#667085] tabular-nums">
+                          {formatRelative(ev.at)}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
             )}
           </section>
         )}

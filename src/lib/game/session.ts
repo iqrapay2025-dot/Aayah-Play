@@ -54,8 +54,39 @@ export type RoomSession = {
   savedAt?: number
 }
 
+export type LastActiveRoom = {
+  code: string
+  name?: string
+  isHost: boolean
+  savedAt: number
+}
+
 const MAX_AGE_MS = 2 * 60 * 60 * 1000
+const LAST_ROOM_KEY = 'aayah_last_room'
 const keyFor = (code: string) => `aayah_room_${code.replace(/\D/g, '').slice(0, 6)}`
+
+export function readLastActiveRoom(): LastActiveRoom | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(LAST_ROOM_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as LastActiveRoom
+    const cleanCode = String(parsed?.code ?? '').replace(/\D/g, '').slice(0, 6)
+    if (cleanCode.length !== 6) return null
+    if (parsed.savedAt && Date.now() - parsed.savedAt > MAX_AGE_MS) {
+      window.localStorage.removeItem(LAST_ROOM_KEY)
+      return null
+    }
+    return {
+      code: cleanCode,
+      ...(parsed.name ? { name: parsed.name } : {}),
+      isHost: Boolean(parsed.isHost),
+      savedAt: parsed.savedAt || Date.now(),
+    }
+  } catch {
+    return null
+  }
+}
 
 export function readSession(code: string): RoomSession | null {
   if (typeof window === 'undefined') return null
@@ -79,8 +110,10 @@ export function readSession(code: string): RoomSession | null {
 
 export function writeSession(code: string, session: RoomSession): void {
   if (typeof window === 'undefined') return
-  const key = keyFor(code)
-  const payload = JSON.stringify({ ...session, savedAt: Date.now() })
+  const cleanCode = code.replace(/\D/g, '').slice(0, 6)
+  const key = keyFor(cleanCode)
+  const now = Date.now()
+  const payload = JSON.stringify({ ...session, savedAt: now })
   try {
     window.sessionStorage.setItem(key, payload)
   } catch {
@@ -88,6 +121,15 @@ export function writeSession(code: string, session: RoomSession): void {
   }
   try {
     window.localStorage.setItem(key, payload)
+    if (cleanCode.length === 6) {
+      const lastRoom: LastActiveRoom = {
+        code: cleanCode,
+        ...(session.name ? { name: session.name } : {}),
+        isHost: Boolean(session.host),
+        savedAt: now,
+      }
+      window.localStorage.setItem(LAST_ROOM_KEY, JSON.stringify(lastRoom))
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -95,7 +137,8 @@ export function writeSession(code: string, session: RoomSession): void {
 
 export function clearSession(code: string): void {
   if (typeof window === 'undefined') return
-  const key = keyFor(code)
+  const cleanCode = code.replace(/\D/g, '').slice(0, 6)
+  const key = keyFor(cleanCode)
   try {
     window.sessionStorage.removeItem(key)
   } catch {
@@ -103,6 +146,13 @@ export function clearSession(code: string): void {
   }
   try {
     window.localStorage.removeItem(key)
+    const lastRaw = window.localStorage.getItem(LAST_ROOM_KEY)
+    if (lastRaw) {
+      const parsed = JSON.parse(lastRaw) as { code?: string }
+      if (parsed?.code === cleanCode) {
+        window.localStorage.removeItem(LAST_ROOM_KEY)
+      }
+    }
   } catch {
     // Ignore storage errors
   }
