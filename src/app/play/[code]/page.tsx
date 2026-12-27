@@ -1320,11 +1320,9 @@ function PlayRoomInner() {
       )}
 
       {/* Mentimeter Bottom-Right Live Voter / Player Counter Pill */}
-      {!notFound && session && view && view.phase !== 'finished' && (
+      {!notFound && session && view && view.phase !== 'lobby' && view.phase !== 'finished' && (
         <div
-          className={`fixed right-3 bottom-3 z-20 items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-[#101828] shadow-sm tabular-nums sm:right-6 sm:bottom-5 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm ${
-            view.phase === 'lobby' ? 'hidden sm:inline-flex' : 'inline-flex'
-          }`}
+          className="fixed right-3 bottom-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-[#101828] shadow-sm tabular-nums sm:right-6 sm:bottom-5 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
           style={themeCardStyle}
           aria-live="polite"
         >
@@ -1341,10 +1339,10 @@ function PlayRoomInner() {
         </div>
       )}
 
-      {/* Minimal Bottom-Left Mentimeter Presenter Pill (Desktop/Tablet) */}
+      {/* Minimal Centered Mentimeter Presenter Pill (Desktop/Tablet) */}
       {!notFound && session?.host && view && view.phase !== 'finished' && (
         <div
-          className={`fixed bottom-4 left-4 z-30 hidden items-center gap-0.5 rounded-full border px-1.5 py-1 shadow-lg backdrop-blur-md md:flex ${
+          className={`fixed bottom-4 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-0.5 rounded-full border px-1.5 py-1 shadow-lg backdrop-blur-md md:flex ${
             theme.isDark
               ? 'border-white/15 bg-[#181F3A]/85 text-white'
               : 'border-[#E5E7EB] bg-white/90 text-[#101828]'
@@ -1461,7 +1459,7 @@ function PlayRoomInner() {
         className={`mx-auto flex w-full flex-1 flex-col px-4 sm:px-6 ${
           isFullscreen
             ? 'min-h-0 max-w-6xl overflow-hidden py-3 pb-16'
-            : 'max-w-5xl pt-5 pb-24 lg:px-8'
+            : 'max-w-5xl pt-5 pb-28 sm:pb-32 lg:px-8'
         }`}
       >
         {isReconnecting && (

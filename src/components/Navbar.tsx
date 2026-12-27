@@ -101,12 +101,12 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
               </Link>
             </nav>
           ) : (
-            <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-[#D0D5DD] bg-[#FAF9F6] px-2 py-1 sm:gap-2 sm:px-4 sm:py-1.5">
+            <div className="hidden items-center gap-2 rounded-full border border-[#D0D5DD] bg-[#FAF9F6] px-4 py-1.5 md:flex">
               <span className="h-2 w-2 shrink-0 rounded-full bg-[#0F9D7A]" />
-              <span className="truncate text-[11px] font-extrabold tracking-wider text-[#101828] tabular-nums min-[380px]:text-xs sm:text-sm">
+              <span className="text-sm font-extrabold tracking-wider text-[#101828] tabular-nums">
                 {roomCode ? formatRoomCode(roomCode) : '------'}
               </span>
-              <span className="hidden rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#196CFF] uppercase sm:inline sm:px-2">
+              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#196CFF] uppercase">
                 {isHost ? 'Host' : 'Player'}
               </span>
             </div>
@@ -114,7 +114,9 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
 
           {/* Right Actions + Theme Toggle + MOBILE-ONLY Hamburger (md:hidden) */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            <ThemeToggle />
+            <span className={inRoom ? 'hidden sm:inline-flex' : 'inline-flex'}>
+              <ThemeToggle />
+            </span>
             {!inRoom ? (
               <>
                 <Link
@@ -220,6 +222,25 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
           </div>
 
           <div className="flex-1 overflow-y-auto px-5 py-5">
+            {inRoom && (
+              <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-3.5 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#0F9D7A]" />
+                  <span className="text-xs font-extrabold tracking-wider text-[#101828] tabular-nums">
+                    Room {roomCode ? formatRoomCode(roomCode) : '------'}
+                  </span>
+                </div>
+                <span className="rounded-full bg-[#EEF4FF] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#196CFF] uppercase">
+                  {isHost ? 'Host' : 'Player'}
+                </span>
+              </div>
+            )}
+
+            <div className="mb-5 flex items-center justify-between rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-3.5 py-2.5">
+              <span className="text-xs font-bold text-[#101828]">Appearance</span>
+              <ThemeToggle />
+            </div>
+
             <p className="mb-2.5 text-[11px] font-bold tracking-[0.14em] text-[#667085] uppercase">
               Menu
             </p>

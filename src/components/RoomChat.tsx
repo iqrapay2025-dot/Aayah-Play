@@ -97,6 +97,8 @@ export function RoomChat({
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [isOpen, setIsOpen] = useState(false)
+  const [seenCount, setSeenCount] = useState(messages.length)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null)
   const [showEmojis, setShowEmojis] = useState(false)
@@ -109,9 +111,22 @@ export function RoomChat({
   const emojiButtonRef = useRef<HTMLButtonElement | null>(null)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const unreadCount = isOpen ? 0 : Math.max(0, messages.length - seenCount)
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [messages.length, isFullscreen])
+    if (isOpen) {
+      setSeenCount(messages.length)
+      requestAnimationFrame(() => {
+        endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      })
+    }
+  }, [messages.length, isFullscreen, isOpen])
+
+  useEffect(() => {
+    if (isOpen && !isFullscreen && typeof window !== 'undefined' && window.innerWidth >= 640) {
+      requestAnimationFrame(() => inputRef.current?.focus())
+    }
+  }, [isOpen, isFullscreen])
 
   useEffect(() => {
     if (!isFullscreen) return
@@ -135,11 +150,15 @@ export function RoomChat({
       }
       if (replyingTo) {
         setReplyingTo(null)
+        return
+      }
+      if (isOpen) {
+        setIsOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showEmojis, isFullscreen, replyingTo])
+  }, [showEmojis, isFullscreen, replyingTo, isOpen])
 
   useEffect(() => {
     if (!showEmojis) return
@@ -228,7 +247,8 @@ export function RoomChat({
 
   const shell = (
     <section
-      role={isFullscreen ? 'dialog' : undefined}
+      id="floating-room-chat"
+      role="dialog"
       aria-modal={isFullscreen ? true : undefined}
       aria-label="Room Chat"
       className={
@@ -238,9 +258,9 @@ export function RoomChat({
                 ? 'border-white/15 bg-[#0F172A] text-white'
                 : 'border-[#E4E7EC] bg-white text-[#101828]'
             }`
-          : `flex flex-col rounded-2xl border p-4 shadow-sm sm:p-5 ${
+          : `flex h-full flex-col rounded-2xl border p-3.5 shadow-[0_22px_54px_-16px_rgba(16,24,40,0.34)] sm:p-4 ${
               isDark
-                ? 'border-white/15 bg-white/5 text-white'
+                ? 'border-white/15 bg-[#0F172A] text-white'
                 : 'border-[#E4E7EC] bg-white text-[#101828]'
             }`
       }
@@ -283,16 +303,7 @@ export function RoomChat({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`hidden rounded-full border px-2.5 py-1 text-[10px] font-bold sm:inline-flex ${
-              isDark
-                ? 'border-white/10 bg-white/5 text-white/70'
-                : 'border-[#E4E7EC] bg-[#F9FAFB] text-[#475467]'
-            }`}
-          >
-            Lobby &amp; Post-Game Only
-          </span>
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() =>
@@ -302,7 +313,7 @@ export function RoomChat({
                 return next
               })
             }
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-bold transition-colors sm:gap-1.5 sm:px-2.5 ${
               isDark
                 ? 'border-white/15 bg-white/10 text-white hover:bg-white/15'
                 : 'border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F2F4F7]'
@@ -326,7 +337,7 @@ export function RoomChat({
                   <path d="M3 16h3a2 2 0 0 1 2 2v3" />
                   <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
                 </svg>
-                <span>Exit Full Screen</span>
+                <span className="hidden sm:inline">Exit</span>
               </>
             ) : (
               <>
@@ -345,9 +356,25 @@ export function RoomChat({
                   <path d="M21 3l-7 7" />
                   <path d="M3 21l7-7" />
                 </svg>
-                <span>Full Screen</span>
+                <span className="hidden sm:inline">Expand</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsFullscreen(false)
+              setIsOpen(false)
+            }}
+            aria-label="Close room chat"
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl border text-base leading-none font-medium transition-colors ${
+              isDark
+                ? 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+                : 'border-[#D0D5DD] bg-white text-[#475467] hover:bg-[#F2F4F7] hover:text-[#101828]'
+            }`}
+          >
+            ×
           </button>
         </div>
       </div>
@@ -362,9 +389,7 @@ export function RoomChat({
 
       {/* Message List */}
       <div
-        className={`space-y-3 overflow-y-auto rounded-xl border p-3 sm:p-4 ${
-          isFullscreen ? 'min-h-0 flex-1' : 'h-80 sm:h-96'
-        } ${
+        className={`min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl border p-3 sm:p-4 ${
           isDark
             ? 'border-white/10 bg-[#0B1220]/70'
             : 'border-[#E4E7EC] bg-[#F8F9FB]'
@@ -797,18 +822,75 @@ export function RoomChat({
     </section>
   )
 
-  if (isFullscreen) {
-    return (
-      <div
-        className="fixed inset-0 z-50 flex flex-col bg-[#101828]/65 p-2.5 backdrop-blur-sm sm:p-6"
-        onClick={e => {
-          if (e.target === e.currentTarget) setIsFullscreen(false)
-        }}
-      >
-        {shell}
-      </div>
-    )
-  }
+  const launcher = (
+    <button
+      type="button"
+      onClick={() => {
+        setIsFullscreen(false)
+        setShowEmojis(false)
+        setIsOpen(prev => !prev)
+      }}
+      aria-label={isOpen ? 'Close room chat' : 'Open room chat'}
+      aria-expanded={isOpen}
+      aria-controls="floating-room-chat"
+      className="fixed bottom-4 left-4 z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#196CFF] text-white shadow-[0_14px_34px_-10px_rgba(25,108,255,0.65)] transition-all hover:scale-105 hover:bg-[#155EEF] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] focus-visible:ring-offset-2 sm:h-12 sm:w-12 xl:right-6 xl:bottom-6 xl:left-auto"
+    >
+      {isOpen ? (
+        <svg
+          className="h-5 w-5 sm:h-5.5 sm:w-5.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      ) : (
+        <svg
+          className="h-5 w-5 sm:h-5.5 sm:w-5.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+      )}
 
-  return shell
+      {!isOpen && unreadCount > 0 && (
+        <span className="menti-badge-pop absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#E85D75] px-1.5 text-[10px] font-extrabold text-white ring-2 ring-white tabular-nums">
+          {unreadCount > 99 ? '99+' : unreadCount}
+        </span>
+      )}
+    </button>
+  )
+
+  return (
+    <>
+      {isOpen && isFullscreen && (
+        <div
+          className="menti-backdrop-in fixed inset-0 z-50 flex flex-col bg-[#101828]/65 p-2.5 backdrop-blur-sm sm:p-6"
+          onClick={e => {
+            if (e.target === e.currentTarget) setIsFullscreen(false)
+          }}
+        >
+          {shell}
+        </div>
+      )}
+
+      {isOpen && !isFullscreen && (
+        <div className="menti-modal-in fixed inset-x-3 bottom-[72px] z-40 h-[min(68dvh,520px)] sm:inset-x-auto sm:bottom-[76px] sm:left-4 sm:h-[min(560px,calc(100dvh-120px))] sm:w-[390px] sm:max-w-[calc(100vw-2rem)] xl:right-6 xl:bottom-[82px] xl:left-auto">
+          {shell}
+        </div>
+      )}
+
+      {!isFullscreen && launcher}
+    </>
+  )
 }
