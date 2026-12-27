@@ -207,7 +207,7 @@ function JoinFormInner() {
       )}
 
       {savedForCode && roomStatus === 'found' && roomMeta?.phase !== 'finished' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#93C5FD] bg-[#EEF4FF] px-5 py-4 text-[#1E3A8A]">
+        <div className="menti-hero-rise flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#93C5FD] bg-[#EEF4FF] px-5 py-4 text-[#1E3A8A]">
           <div className="min-w-0">
             <p className="text-xs font-extrabold tracking-wider text-[#196CFF] uppercase">
               Welcome back
@@ -259,8 +259,9 @@ function JoinFormInner() {
                 </p>
               )}
               {roomStatus === 'found' && roomMeta && (
-                <p className="mt-1.5 truncate text-[11px] font-bold text-[#047857]">
-                  Found: {roomMeta.title}
+                <p className="mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-bold text-[#047857]">
+                  <span className="menti-pulse-dot h-2 w-2 shrink-0 rounded-full bg-[#0F9D7A] text-[#0F9D7A]" />
+                  <span className="truncate">Found: {roomMeta.title}</span>
                 </p>
               )}
               {roomStatus === 'missing' && (
@@ -293,14 +294,24 @@ function JoinFormInner() {
           </div>
 
           <div className="mt-6">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-bold tracking-wider text-[#344054] uppercase">
-                Choose Your Avatar
-              </span>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span key={avatar} className="menti-spring-pop inline-flex">
+                  <PlayerAvatar avatarId={avatar} size="xs" className="ring-2 ring-[#196CFF]/30" />
+                </span>
+                <div>
+                  <span className="block text-xs font-bold tracking-wider text-[#344054] uppercase">
+                    Choose Your Avatar
+                  </span>
+                  <span className="block text-[10px] font-medium text-[#667085]">
+                    Live preview updates as you pick
+                  </span>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setAvatar(getRandomAvatar())}
-                className="text-xs font-bold text-[#196CFF] transition-colors hover:text-[#155EEF]"
+                className="cursor-pointer rounded-full border border-[#BFDBFE] bg-[#EEF4FF] px-3 py-1 text-xs font-bold text-[#196CFF] transition-all hover:bg-[#DBEAFE] active:scale-95"
               >
                 Shuffle
               </button>
@@ -381,12 +392,12 @@ function JoinFormInner() {
           </button>
         </form>
 
-        <aside className="flex flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-5 sm:p-6 lg:col-span-4">
+        <aside className="flex flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-4 sm:p-6 lg:col-span-4">
           <div>
             <p className="text-[11px] font-bold tracking-[0.14em] text-[#196CFF] uppercase">
               Lobby Preview
             </p>
-            <div className="mt-5 flex flex-col items-center rounded-xl border border-[#E4E7EC] bg-white p-6 text-center">
+            <div className="mt-4 flex flex-col items-center rounded-xl border border-[#E4E7EC] bg-white p-5 text-center sm:mt-5 sm:p-6">
               <PlayerAvatar avatarId={avatar} size="xl" />
               <p className="mt-3 text-lg font-extrabold text-[#101828]">
                 {name.trim() || 'Your Name'}

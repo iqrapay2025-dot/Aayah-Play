@@ -171,7 +171,7 @@ export function MentimeterLeaderboard({
       {/* Open Mentimeter Racing Horizontal Bar Stage */}
       <div
         className={`rounded-2xl border ${
-          compact ? 'flex min-h-0 flex-1 flex-col p-4 sm:p-6' : 'p-5 sm:p-7'
+          compact ? 'flex min-h-0 flex-1 flex-col p-3.5 sm:p-6' : 'p-3.5 sm:p-7'
         } ${
           isDark
             ? 'border-white/12 bg-[#11162B] text-[#F8FAFC]'
@@ -179,13 +179,14 @@ export function MentimeterLeaderboard({
         }`}
       >
         {/* Minimal Period Progress Hairline */}
-        <div className={`${compact ? 'mb-3 shrink-0' : 'mb-5'} flex items-center gap-3`}>
+        <div className={`${compact ? 'mb-3 shrink-0' : 'mb-5'} flex items-center gap-2 sm:gap-3`}>
           <span
             className={`shrink-0 text-[11px] font-bold tracking-wider uppercase ${
               isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
             }`}
           >
-            Period · Round {roundIndex + 1} / {totalRounds}
+            <span className="sm:hidden">R{roundIndex + 1}/{totalRounds}</span>
+            <span className="hidden sm:inline">Period · Round {roundIndex + 1} / {totalRounds}</span>
           </span>
           <div className={`h-1 flex-1 overflow-hidden rounded-full ${isDark ? 'bg-white/12' : 'bg-[#F1F2F6]'}`}>
             <div
@@ -198,7 +199,10 @@ export function MentimeterLeaderboard({
               isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
             }`}
           >
-            All {board.length} {board.length === 1 ? 'player' : 'players'} · {periodPct}%
+            <span className="sm:hidden">{board.length} · {periodPct}%</span>
+            <span className="hidden sm:inline">
+              All {board.length} {board.length === 1 ? 'player' : 'players'} · {periodPct}%
+            </span>
           </span>
         </div>
 
@@ -239,7 +243,7 @@ export function MentimeterLeaderboard({
                     height: `${rowHeight}px`,
                     transform: `translateY(${displayRank * slot}px)`,
                   }}
-                  className={`rank-glide absolute inset-x-0 top-0 flex items-center gap-2.5 rounded-xl px-1.5 sm:gap-4 ${
+                  className={`rank-glide absolute inset-x-0 top-0 flex items-center gap-1.5 rounded-xl px-1 sm:gap-4 sm:px-1.5 ${
                     isMe
                       ? isDark
                         ? 'bg-[#3B66F5]/18'
@@ -248,7 +252,7 @@ export function MentimeterLeaderboard({
                   }`}
                 >
                   {/* Rank + Avatar + Name */}
-                  <div className="flex w-32 shrink-0 items-center gap-2 sm:w-44 sm:gap-2.5">
+                  <div className="flex w-24 shrink-0 items-center gap-1.5 min-[400px]:w-28 sm:w-44 sm:gap-2.5">
                     <span
                       className={`w-4 shrink-0 text-right text-xs font-bold tabular-nums ${
                         isDark ? 'text-[#8B97B8]' : 'text-[#8C94A2]'
@@ -256,7 +260,12 @@ export function MentimeterLeaderboard({
                     >
                       {displayRank + 1}
                     </span>
-                    <PlayerAvatar avatarId={p.avatar} size={compact ? 'xs' : 'sm'} />
+                    <span className="shrink-0 sm:hidden">
+                      <PlayerAvatar avatarId={p.avatar} size="xs" />
+                    </span>
+                    <span className="hidden shrink-0 sm:inline-flex">
+                      <PlayerAvatar avatarId={p.avatar} size={compact ? 'xs' : 'sm'} />
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1">
                         <span

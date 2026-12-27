@@ -911,7 +911,7 @@ export function AdminShareCardModal({ open, onClose, data, range }: AdminShareCa
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {/* Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Aspect Ratio Toggle */}
@@ -1016,8 +1016,8 @@ export function AdminShareCardModal({ open, onClose, data, range }: AdminShareCa
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E7EC] bg-[#FAF9F6] px-6 py-4">
-          <p className="text-xs font-bold text-[#047857]">
+        <div className="flex flex-col items-stretch justify-between gap-3 border-t border-[#E4E7EC] bg-[#FAF9F6] px-4 py-3.5 sm:flex-row sm:items-center sm:px-6 sm:py-4">
+          <p className="text-center text-xs font-bold text-[#047857] sm:text-left">
             {statusMsg || (
               <span className="font-medium text-[#667085]">
                 {aspect === '16:9' ? '1200 × 675 px PNG' : '1080 × 1080 px PNG'} · Ready to share
@@ -1025,7 +1025,7 @@ export function AdminShareCardModal({ open, onClose, data, range }: AdminShareCa
             )}
           </p>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-end">
             <button
               type="button"
               onClick={() => void handleCopyImage()}

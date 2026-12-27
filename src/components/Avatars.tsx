@@ -257,7 +257,7 @@ export function AvatarPicker({
 }) {
   return (
     <div
-      className="grid grid-cols-5 gap-2 sm:gap-3"
+      className="grid grid-cols-5 gap-1.5 sm:gap-3"
       role="radiogroup"
       aria-label="Choose your avatar"
     >
@@ -271,7 +271,7 @@ export function AvatarPicker({
             aria-checked={selected}
             aria-label={av.label}
             onClick={() => onChange(av.id)}
-            className={`group flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] sm:gap-1.5 sm:p-2.5 ${
+            className={`group flex min-w-0 flex-col items-center gap-1 rounded-xl border p-1 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] sm:gap-1.5 sm:p-2.5 ${
               selected
                 ? 'border-[#196CFF] bg-[#EEF4FF] ring-1 ring-[#196CFF]'
                 : 'border-[#E4E7EC] bg-white hover:border-[#93C5FD] hover:bg-[#FAF9F6]'

@@ -7,6 +7,7 @@ import { FlatClueIcon } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
 import { MentimeterHeroShowcase } from '@/components/MentimeterHeroShowcase'
 import { Navbar } from '@/components/Navbar'
+import { RevealOnScroll } from '@/components/RevealOnScroll'
 import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import {
   LastActiveRoom,
@@ -232,11 +233,11 @@ export function HomeClient() {
               placeholder="482 910"
               value={formatRoomCode(joinCode)}
               onChange={e => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 py-1.5 text-xs font-bold tracking-[0.16em] text-[#101828] tabular-nums placeholder:font-medium placeholder:tracking-normal placeholder:text-[#98A2B3] focus:border-[#196CFF] focus:outline-none sm:w-36"
+              className="min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold tracking-[0.16em] text-[#101828] tabular-nums placeholder:font-medium placeholder:tracking-normal placeholder:text-[#98A2B3] focus:border-[#196CFF] focus:outline-none sm:w-36"
             />
             <button
               type="submit"
-              className="btn-slide shrink-0 rounded-lg bg-[#101828] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1D2939]"
+              className="btn-slide shrink-0 rounded-lg bg-[#101828] px-4 py-2 text-xs font-bold text-white hover:bg-[#1D2939]"
             >
               Join
             </button>
@@ -250,22 +251,31 @@ export function HomeClient() {
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
             {/* Left Copy Column */}
             <div className="lg:col-span-6">
-              <h1 className="text-[1.95rem] leading-[1.06] font-extrabold tracking-[-0.04em] text-[#101828] min-[380px]:text-[2.3rem] sm:text-[3.4rem] lg:text-[3.75rem]">
+              <h1
+                className="menti-hero-rise text-[1.95rem] leading-[1.06] font-extrabold tracking-[-0.04em] text-[#101828] min-[380px]:text-[2.3rem] sm:text-[3.4rem] lg:text-[3.75rem]"
+                style={{ '--hero-delay': '0ms' } as React.CSSProperties}
+              >
                 Listen, learn, and play.{' '}
                 <span className="text-[#196CFF]">Together.</span>
               </h1>
 
-              <p className="mt-5 max-w-lg text-base leading-relaxed text-[#475467] sm:text-lg">
+              <p
+                className="menti-hero-rise mt-5 max-w-lg text-base leading-relaxed text-[#475467] sm:text-lg"
+                style={{ '--hero-delay': '70ms' } as React.CSSProperties}
+              >
                 Get every participant answering from their phone in seconds. Launch live waiting rooms, customize timers and scoring, share reactions, and climb the animated leaderboard.
               </p>
 
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <div
+                className="menti-hero-rise mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center"
+                style={{ '--hero-delay': '140ms' } as React.CSSProperties}
+              >
                 {resumeRoom && (
                   <Link
                     href={`/play/${resumeRoom.code}`}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#6EE7B7] bg-[#D1FAE5] px-4 py-2 text-xs font-extrabold text-[#065F46] transition-colors hover:bg-[#A7F3D0] sm:w-auto"
                   >
-                    <span className="h-2 w-2 rounded-full bg-[#0F9D7A]" />
+                    <span className="menti-pulse-dot h-2 w-2 rounded-full bg-[#0F9D7A] text-[#0F9D7A]" />
                     <span>
                       Game in progress · Resume Room {formatRoomCode(resumeRoom.code)}
                       {resumeRoom.name ? ` (${resumeRoom.name})` : ''} →
@@ -274,7 +284,7 @@ export function HomeClient() {
                 )}
                 <Link
                   href="/create"
-                  className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] sm:w-auto sm:text-[15px]"
+                  className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] active:scale-[0.98] sm:w-auto sm:text-[15px]"
                 >
                   <span>Host a Game</span>
                   <span aria-hidden="true" className="btn-arrow">
@@ -283,7 +293,7 @@ export function HomeClient() {
                 </Link>
                 <Link
                   href="/join"
-                  className="btn-slide flex w-full items-center justify-center rounded-xl border border-[#D0D5DD] bg-white px-6 py-3.5 text-sm font-bold text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] sm:w-auto sm:text-[15px]"
+                  className="btn-slide flex w-full items-center justify-center rounded-xl border border-[#D0D5DD] bg-white px-6 py-3.5 text-sm font-bold text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] active:scale-[0.98] sm:w-auto sm:text-[15px]"
                 >
                   Join with Code
                 </Link>
@@ -295,7 +305,10 @@ export function HomeClient() {
                 </p>
               )}
 
-              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#667085]">
+              <div
+                className="menti-hero-rise mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#667085]"
+                style={{ '--hero-delay': '210ms' } as React.CSSProperties}
+              >
                 <span>Up to 200 players</span>
                 <span className="h-1 w-1 rounded-full bg-[#D0D5DD]" />
                 <span>No app required</span>
@@ -305,19 +318,25 @@ export function HomeClient() {
             </div>
 
             {/* Right Verified Muslim Editorial Photo + Flat Overlapping Result Card */}
-            <div className="relative lg:col-span-6">
+            <div
+              className="menti-hero-rise relative lg:col-span-6"
+              style={{ '--hero-delay': '140ms' } as React.CSSProperties}
+            >
               <div className="overflow-hidden rounded-2xl border border-[#E4E7EC] bg-[#F4F1EA]">
                 <img
                   src="/images/hero-group.jpg"
                   alt="Four smiling Muslim friends wearing modest attire and hijabs playing a live trivia quiz together around a sunlit wooden table"
-                  className="aspect-[4/3] w-full object-cover"
+                  className="aspect-[4/3] w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
                 />
               </div>
 
               {/* Clean Flat Overlapping Poll Card */}
-              <div className="mt-3 rounded-xl border border-[#D0D5DD] bg-white p-4 shadow-[0_18px_40px_-24px_rgba(16,24,40,0.28)] lg:absolute lg:-bottom-6 lg:-left-6 lg:mt-0 lg:w-64">
+              <div className="menti-float-gentle mt-3 rounded-xl border border-[#D0D5DD] bg-white p-4 shadow-[0_18px_40px_-24px_rgba(16,24,40,0.28)] lg:absolute lg:-bottom-6 lg:-left-6 lg:mt-0 lg:w-64">
                 <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="text-[#0F9D7A] uppercase">Live Result</span>
+                  <span className="inline-flex items-center gap-1.5 text-[#0F9D7A] uppercase">
+                    <span className="menti-pulse-dot h-2 w-2 rounded-full bg-[#0F9D7A] text-[#0F9D7A]" />
+                    <span>Live Result</span>
+                  </span>
                   <span className="text-[#667085] tabular-nums">18 votes</span>
                 </div>
                 <p className="mt-1 flex items-center gap-2 text-sm font-extrabold text-[#101828]">
@@ -327,7 +346,10 @@ export function HomeClient() {
                   <span>An-Naml</span>
                 </p>
                 <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[#F4F1EA]">
-                  <div className="h-full w-[78%] rounded-full bg-[#0F9D7A]" />
+                  <div
+                    className="menti-hbar-grow h-full w-[78%] rounded-full bg-[#0F9D7A]"
+                    style={{ '--bar-delay': '350ms' } as React.CSSProperties}
+                  />
                 </div>
                 <div className="mt-1.5 flex items-center justify-between text-[11px] font-semibold text-[#475467]">
                   <span>78% answered right</span>
@@ -353,9 +375,9 @@ export function HomeClient() {
               </p>
             </div>
 
-            <div className="mt-9 sm:mt-11">
+            <RevealOnScroll className="mt-9 sm:mt-11">
               <MentimeterHeroShowcase />
-            </div>
+            </RevealOnScroll>
           </div>
         </section>
 
@@ -382,11 +404,9 @@ export function HomeClient() {
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {TEMPLATES.map(tpl => (
-                <article
-                  key={tpl.title}
-                  className="card-hover flex flex-col overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white"
-                >
+            {TEMPLATES.map((tpl, idx) => (
+              <RevealOnScroll key={tpl.title} delayMs={idx * 70} className="flex">
+                <article className="card-hover flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white">
                   <div className={`h-2 w-full ${tpl.accent}`} />
                   <div className="flex flex-1 flex-col p-5">
                     <span className={`w-fit rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tpl.badge}`}>
@@ -419,6 +439,7 @@ export function HomeClient() {
                     </button>
                   </div>
                 </article>
+              </RevealOnScroll>
             ))}
           </div>
         </section>
@@ -427,14 +448,15 @@ export function HomeClient() {
         <section className="border-y border-[#E4E7EC] bg-[#FAF9F6] py-14 sm:py-20">
           <div className="mx-auto max-w-6xl space-y-14 px-4 sm:space-y-20 sm:px-6 lg:px-8">
             {/* Classroom Split */}
-            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-              <div className="overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white lg:col-span-6">
-                <img
-                  src="/images/classroom-session.jpg"
-                  alt="Muslim instructor in hijab leading a live study circle quiz with smiling students holding smartphones in a bright sunlit classroom"
-                  className="aspect-[4/3] w-full object-cover"
-                />
-              </div>
+            <RevealOnScroll>
+              <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+                <div className="overflow-hidden rounded-2xl border border-[#E4E7EC] bg-white lg:col-span-6">
+                  <img
+                    src="/images/classroom-session.jpg"
+                    alt="Muslim instructor in hijab leading a live study circle quiz with smiling students holding smartphones in a bright sunlit classroom"
+                    className="aspect-[4/3] w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
+                  />
+                </div>
               <div className="lg:col-span-6">
                 <span className="inline-flex rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857]">
                   Education &amp; Study Circles
@@ -460,10 +482,12 @@ export function HomeClient() {
                   </li>
                 </ul>
               </div>
-            </div>
+              </div>
+            </RevealOnScroll>
 
             {/* Family Night Split */}
-            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <RevealOnScroll>
+              <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
               <div className="order-2 lg:order-1 lg:col-span-6">
                 <span className="inline-flex rounded-full bg-[#FFE4DE] px-3 py-1 text-xs font-bold text-[#D92D20]">
                   Family Nights &amp; Gatherings
@@ -493,10 +517,11 @@ export function HomeClient() {
                 <img
                   src="/images/family-night.jpg"
                   alt="Smiling multigenerational Muslim family with women and girls in hijabs playing a live trivia game together on smartphones in a sunlit living room"
-                  className="aspect-[4/3] w-full object-cover"
+                  className="aspect-[4/3] w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
                 />
               </div>
             </div>
+            </RevealOnScroll>
           </div>
         </section>
 
@@ -511,7 +536,8 @@ export function HomeClient() {
             </h2>
           </div>
 
-          <div className="mt-9 divide-y divide-[#E4E7EC] rounded-2xl border border-[#E4E7EC] bg-white">
+          <RevealOnScroll>
+            <div className="mt-9 divide-y divide-[#E4E7EC] rounded-2xl border border-[#E4E7EC] bg-white">
             {FAQS.map((item, idx) => {
               const isOpen = openFaq === idx
               return (
@@ -549,6 +575,7 @@ export function HomeClient() {
               )
             })}
           </div>
+          </RevealOnScroll>
         </section>
 
         {/* 5.5 Free & Pro Plans */}
@@ -567,7 +594,8 @@ export function HomeClient() {
 
           <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
             {/* Free Plan */}
-            <div className="flex flex-col justify-between rounded-2xl border-2 border-[#196CFF] bg-white p-6 shadow-[0_20px_50px_-34px_rgba(25,108,255,0.28)] sm:p-8">
+            <RevealOnScroll className="flex">
+            <div className="card-hover flex flex-1 flex-col justify-between rounded-2xl border-2 border-[#196CFF] bg-white p-6 shadow-[0_20px_50px_-34px_rgba(25,108,255,0.28)] sm:p-8">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xl font-extrabold text-[#101828]">Free</h3>
@@ -610,9 +638,11 @@ export function HomeClient() {
                 <span aria-hidden="true" className="btn-arrow">→</span>
               </Link>
             </div>
+            </RevealOnScroll>
 
             {/* Pro Plan (Coming Soon) */}
-            <div className="flex flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-6 sm:p-8">
+            <RevealOnScroll delayMs={90} className="flex">
+            <div className="card-hover flex flex-1 flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-6 sm:p-8">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xl font-extrabold text-[#101828]">Pro</h3>
@@ -651,11 +681,13 @@ export function HomeClient() {
                 Coming Soon — Everything Is Free Today
               </div>
             </div>
+            </RevealOnScroll>
           </div>
         </section>
 
         {/* 6. Vibrant Bottom CTA Banner */}
         <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8">
+          <RevealOnScroll>
           <div className="overflow-hidden rounded-2xl bg-[#101828]">
             <div className="flex h-1.5 w-full">
               <div className="flex-1 bg-[#196CFF]" />
@@ -688,6 +720,7 @@ export function HomeClient() {
               </div>
             </div>
           </div>
+          </RevealOnScroll>
         </section>
       </main>
 

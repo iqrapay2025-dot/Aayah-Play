@@ -106,7 +106,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
               <span className="truncate text-[11px] font-extrabold tracking-wider text-[#101828] tabular-nums min-[380px]:text-xs sm:text-sm">
                 {roomCode ? formatRoomCode(roomCode) : '------'}
               </span>
-              <span className="hidden rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#196CFF] uppercase min-[380px]:inline sm:px-2">
+              <span className="hidden rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#196CFF] uppercase sm:inline sm:px-2">
                 {isHost ? 'Host' : 'Player'}
               </span>
             </div>
@@ -136,7 +136,8 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
                 onClick={() => setConfirmEndOpen(true)}
                 className="btn-slide rounded-full border border-[#E85D75]/40 bg-[#FFF1F1] px-2.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap text-[#B42318] transition-colors hover:border-[#E85D75] hover:bg-[#E85D75] hover:text-white sm:px-4 sm:py-2 sm:text-sm"
               >
-                End Quiz Session
+                <span className="sm:hidden">End Quiz</span>
+                <span className="hidden sm:inline">End Quiz Session</span>
               </button>
             ) : (
               <button
@@ -196,7 +197,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
           role="dialog"
           aria-modal="true"
           aria-label="Mobile navigation"
-          className={`absolute top-0 right-0 flex h-full w-[86%] max-w-xs flex-col bg-white shadow-2xl transition-transform duration-300 ease-out ${
+          className={`absolute top-0 right-0 flex h-full w-[min(86vw,320px)] flex-col bg-white pb-[env(safe-area-inset-bottom,16px)] shadow-2xl transition-transform duration-300 ease-out ${
             menuOpen ? 'translate-x-0' : 'translate-x-full'
           }`}
         >

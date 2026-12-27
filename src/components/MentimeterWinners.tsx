@@ -668,7 +668,7 @@ export function MentimeterWinners({
           {/* Architectural Rising 3-Step Podium */}
           {board.length > 0 && (
             <div
-              className={`mt-auto grid w-full max-w-2xl grid-cols-3 items-end gap-2.5 px-1 sm:gap-6 ${
+              className={`mt-auto grid w-full max-w-2xl grid-cols-3 items-end gap-1.5 px-0.5 sm:gap-6 sm:px-1 ${
                 fullscreen ? 'pt-6' : 'pt-10'
               }`}
             >
@@ -698,7 +698,7 @@ export function MentimeterWinners({
                           : 'bg-[#E8EAF0] text-[#101828]'
                       } ${fullscreen ? 'h-24 sm:h-32' : 'h-28 sm:h-36'}`}
                     >
-                      <span className="text-3xl font-extrabold sm:text-4xl">2</span>
+                      <span className="text-xl font-extrabold sm:text-4xl">2</span>
                       {second.correctCount != null && totalQuestions > 0 && (
                         <span className="mt-1 text-[11px] font-semibold opacity-70 tabular-nums">
                           {Math.round((second.correctCount / totalQuestions) * 100)}%
@@ -736,14 +736,15 @@ export function MentimeterWinners({
                           : 'bg-[#101828] text-white'
                       } ${fullscreen ? 'h-32 sm:h-44' : 'h-40 sm:h-52'}`}
                     >
-                      <span className="text-4xl font-extrabold sm:text-5xl">1</span>
+                      <span className="text-2xl font-extrabold sm:text-5xl">1</span>
                       {winner.correctCount != null && totalQuestions > 0 && (
-                        <span className="mt-1 text-xs font-semibold opacity-75 tabular-nums">
-                          {Math.round((winner.correctCount / totalQuestions) * 100)}% accuracy
+                        <span className="mt-1 text-[11px] font-semibold opacity-75 tabular-nums sm:text-xs">
+                          {Math.round((winner.correctCount / totalQuestions) * 100)}%
+                          <span className="hidden sm:inline"> accuracy</span>
                         </span>
                       )}
                       {(winner.bestStreak ?? 0) >= 2 && (
-                        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-[#FCD34D]">
+                        <span className="mt-2 inline-flex items-center gap-0.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-bold text-[#FCD34D] sm:gap-1 sm:px-2.5 sm:text-[10px]">
                           <FlatFastIcon className="h-2.5 w-2.5" />
                           {winner.bestStreak} streak
                         </span>
@@ -779,7 +780,7 @@ export function MentimeterWinners({
                           : 'bg-[#F2EFE9] text-[#101828]'
                       } ${fullscreen ? 'h-20 sm:h-24' : 'h-20 sm:h-28'}`}
                     >
-                      <span className="text-2xl font-extrabold sm:text-3xl">3</span>
+                      <span className="text-lg font-extrabold sm:text-3xl">3</span>
                       {third.correctCount != null && totalQuestions > 0 && (
                         <span className="mt-1 text-[11px] font-semibold opacity-70 tabular-nums">
                           {Math.round((third.correctCount / totalQuestions) * 100)}%

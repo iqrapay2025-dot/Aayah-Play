@@ -551,9 +551,9 @@ export function AdminDashboardClient() {
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#101828]">
-      {/* Sleek Mentimeter Sticky Pill Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+      {/* Sleek Mentimeter Sticky Pill Header (non-sticky on narrow phones) */}
+      <header className="z-30 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-md sm:sticky sm:top-0">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-2.5">
             <Link href="/" className="text-xl font-extrabold tracking-[-0.04em] text-[#101828]">
               aayah<span className="text-[#3B66F5]">play</span>
@@ -589,12 +589,12 @@ export function AdminDashboardClient() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-scrollbar flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
             {!pitchView && (
               <button
                 type="button"
                 onClick={() => setAutoRefresh(v => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                   autoRefresh
                     ? 'border-[#00A88F]/40 bg-[#D1FAE5] text-[#047857]'
                     : 'border-[#E4E7EC] bg-white text-[#475467] hover:bg-[#FAF9F6]'
@@ -611,14 +611,14 @@ export function AdminDashboardClient() {
               type="button"
               onClick={() => void fetchStats()}
               disabled={loading}
-              className="rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#3B66F5] hover:text-[#3B66F5] disabled:opacity-50"
+              className="shrink-0 rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#101828] transition-colors hover:border-[#3B66F5] hover:text-[#3B66F5] disabled:opacity-50"
             >
               {loading ? 'Refreshing…' : 'Refresh'}
             </button>
             <button
               type="button"
               onClick={() => setPitchView(v => !v)}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                 pitchView
                   ? 'border-[#3B66F5] bg-[#3B66F5] text-white'
                   : 'border-[#E4E7EC] bg-white text-[#101828] hover:border-[#3B66F5] hover:text-[#3B66F5]'
@@ -629,7 +629,7 @@ export function AdminDashboardClient() {
             <button
               type="button"
               onClick={() => void handleCopyPitch()}
-              className="rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#3B66F5] hover:text-[#3B66F5]"
+              className="shrink-0 rounded-full border border-[#E4E7EC] bg-white px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#101828] transition-colors hover:border-[#3B66F5] hover:text-[#3B66F5]"
             >
               {copiedPitch ? 'Copied Summary!' : 'Copy Summary'}
             </button>
@@ -637,7 +637,7 @@ export function AdminDashboardClient() {
               type="button"
               disabled={!data}
               onClick={() => setShowShareCard(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#3B66F5] px-3.5 py-1.5 text-xs font-extrabold text-white transition-colors hover:bg-[#2E55DC] disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#3B66F5] px-3.5 py-1.5 text-xs font-extrabold whitespace-nowrap text-white transition-colors hover:bg-[#2E55DC] disabled:opacity-50"
             >
               <FlatIcon className="h-3.5 w-3.5">
                 <rect x="3" y="4" width="18" height="16" rx="2.5" />
@@ -650,16 +650,18 @@ export function AdminDashboardClient() {
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="rounded-full bg-[#101828] px-3.5 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90"
+                className="shrink-0 rounded-full bg-[#101828] px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-white transition-opacity hover:opacity-90"
               >
                 Export CSV
               </button>
             )}
-            <ThemeToggle />
+            <span className="shrink-0">
+              <ThemeToggle />
+            </span>
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-full border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-bold text-[#667085] transition-colors hover:border-[#E85D75] hover:text-[#D92D20]"
+              className="shrink-0 rounded-full border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#667085] transition-colors hover:border-[#E85D75] hover:text-[#D92D20]"
             >
               Sign Out
             </button>
@@ -686,9 +688,9 @@ export function AdminDashboardClient() {
             </p>
           </div>
 
-          <div className="flex flex-col items-start gap-2 lg:items-end">
+          <div className="flex w-full flex-col items-start gap-2 lg:w-auto lg:items-end">
             <div
-              className="flex flex-wrap gap-1 rounded-full border border-[#E4E7EC] bg-[#F4F1EA] p-1"
+              className="no-scrollbar flex w-full max-w-full flex-nowrap gap-1 overflow-x-auto rounded-full border border-[#E4E7EC] bg-[#F4F1EA] p-1 sm:w-auto sm:flex-wrap"
               role="group"
               aria-label="Select date range"
             >
@@ -703,7 +705,7 @@ export function AdminDashboardClient() {
                       setRange(opt.id)
                       void fetchStats(opt.id)
                     }}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
                       active
                         ? 'bg-[#3B66F5] text-white shadow-[0_6px_16px_-8px_rgba(59,102,245,0.7)]'
                         : 'text-[#475467] hover:bg-white hover:text-[#101828]'
@@ -760,7 +762,7 @@ export function AdminDashboardClient() {
                     </>
                   )}
                 </p>
-                <p className="pt-0.5 font-mono text-[11px] font-bold">
+                <p className="break-all pt-0.5 font-mono text-[11px] font-bold">
                   POSTHOG_PERSONAL_API_KEY=phx_... (query:read scope) &nbsp;·&nbsp; POSTHOG_PROJECT_ID=837169
                 </p>
               </div>
@@ -776,11 +778,11 @@ export function AdminDashboardClient() {
         )}
 
         {/* 6 Open Mentimeter KPI Cards */}
-        <section className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+        <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3.5 lg:grid-cols-6">
           {kpis.map(k => (
             <div
               key={k.label}
-              className="flex flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-white p-5 transition-shadow hover:shadow-[0_14px_34px_-22px_rgba(16,24,40,0.22)]"
+              className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-white p-3.5 transition-shadow hover:shadow-[0_14px_34px_-22px_rgba(16,24,40,0.22)] sm:p-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <span
@@ -795,9 +797,9 @@ export function AdminDashboardClient() {
                   aria-hidden="true"
                 />
               </div>
-              <div className="mt-4">
-                <p className="text-[11px] font-bold text-[#667085]">{k.label}</p>
-                <p className="mt-1 text-3xl font-extrabold tracking-[-0.035em] text-[#101828] tabular-nums sm:text-[34px]">
+              <div className="mt-3 sm:mt-4">
+                <p className="truncate text-[11px] font-bold text-[#667085]">{k.label}</p>
+                <p className="mt-1 text-2xl font-extrabold tracking-[-0.035em] text-[#101828] tabular-nums sm:text-[34px]">
                   {typeof k.value === 'number' ? k.value.toLocaleString() : k.value}
                 </p>
                 <span
@@ -811,7 +813,7 @@ export function AdminDashboardClient() {
         </section>
 
         {/* Iconic Hairline-Baseline Mentimeter Vertical Column Chart */}
-        <section className="rounded-3xl border border-[#E4E7EC] bg-white p-6 sm:p-8">
+        <section className="rounded-3xl border border-[#E4E7EC] bg-white p-4 sm:p-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <div className="flex flex-wrap items-baseline gap-3">
@@ -836,7 +838,7 @@ export function AdminDashboardClient() {
             </div>
 
             <div
-              className="flex flex-wrap gap-1 rounded-full border border-[#E4E7EC] bg-[#F4F1EA] p-1"
+              className="no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-full border border-[#E4E7EC] bg-[#F4F1EA] p-1 sm:flex-wrap"
               role="tablist"
               aria-label="Chart metric selector"
             >
@@ -849,7 +851,7 @@ export function AdminDashboardClient() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setMetricTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
                       active
                         ? 'bg-white text-[#101828] shadow-sm'
                         : 'text-[#667085] hover:text-[#101828]'
@@ -1169,8 +1171,8 @@ export function AdminDashboardClient() {
           </div>
         </section>
 
-        {/* Editorial Recent Sessions Table */}
-        <section className="rounded-3xl border border-[#E4E7EC] bg-white p-6 sm:p-7">
+        {/* Editorial Recent Sessions Table (desktop) + Card List (mobile) */}
+        <section className="rounded-3xl border border-[#E4E7EC] bg-white p-4 sm:p-7">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-extrabold tracking-[-0.025em] text-[#101828]">
@@ -1185,7 +1187,68 @@ export function AdminDashboardClient() {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Stacked Card List */}
+          <div className="space-y-2.5 md:hidden">
+            {(data?.recentSessions ?? []).length === 0 ? (
+              <p className="py-8 text-center text-xs font-medium text-[#667085]">
+                No sessions recorded yet — host a game to see live stats populate here.
+              </p>
+            ) : (
+              (data?.recentSessions ?? []).slice(0, pitchView ? 10 : 25).map(s => (
+                <div
+                  key={`m-${s.code}-${s.createdAt}`}
+                  className="rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex rounded-lg bg-[#EEF4FF] px-2.5 py-1 font-mono text-[11px] font-extrabold tracking-[0.06em] text-[#3B66F5] tabular-nums">
+                      {formatCode(s.code)}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tracking-[0.05em] uppercase ${
+                          s.status === 'live'
+                            ? 'bg-[#D1FAE5] text-[#047857]'
+                            : s.status === 'completed'
+                              ? 'bg-[#EEF4FF] text-[#3B66F5]'
+                              : 'bg-[#F4F1EA] text-[#667085]'
+                        }`}
+                      >
+                        {s.status === 'live' && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#00A88F]" />
+                        )}
+                        {s.status}
+                      </span>
+                      {s.status === 'live' && !pitchView && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSessionToEnd({
+                              code: s.code,
+                              title: s.title,
+                              playersJoined: s.playersJoined,
+                            })
+                          }
+                          className="rounded-full border border-[#E85D75]/40 bg-[#FFF1F1] px-3 py-1 text-[11px] font-extrabold text-[#B42318] transition-colors hover:border-[#E85D75] hover:bg-[#E85D75] hover:text-white"
+                        >
+                          End
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="mt-2 truncate text-sm font-bold text-[#101828]">{s.title}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#667085] tabular-nums">
+                    <span>{s.format}</span>
+                    <span>{s.playersJoined} players</span>
+                    <span>{s.answersSubmitted} answers</span>
+                    <span>{s.questionCount} Q</span>
+                    <span>{formatRelative(s.createdAt)}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[680px] text-left text-xs">
               <thead>
                 <tr className="border-b-2 border-[#E4E7EC] text-[10px] font-extrabold tracking-[0.08em] text-[#667085] uppercase">
