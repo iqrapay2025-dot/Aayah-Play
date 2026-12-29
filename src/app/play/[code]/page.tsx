@@ -1342,10 +1342,10 @@ function PlayRoomInner() {
       {/* Minimal Centered Mentimeter Presenter Pill (Desktop/Tablet) */}
       {!notFound && session?.host && view && view.phase !== 'finished' && (
         <div
-          className={`fixed bottom-4 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-0.5 rounded-full border px-1.5 py-1 shadow-lg backdrop-blur-md md:flex ${
+          className={`fixed bottom-4 left-1/2 z-30 hidden -translate-x-1/2 items-center gap-0.5 rounded-full border px-2 py-1.5 text-white shadow-lg backdrop-blur-md md:flex ${
             theme.isDark
-              ? 'border-white/15 bg-[#181F3A]/85 text-white'
-              : 'border-[#E5E7EB] bg-white/90 text-[#101828]'
+              ? 'border-white/15 bg-[#181F3A]/92'
+              : 'border-white/12 bg-[#1D2939]/92'
           }`}
         >
           <button
@@ -1354,9 +1354,7 @@ function PlayRoomInner() {
             onClick={handlePrev}
             title="Previous (←)"
             aria-label="Previous slide"
-            className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-30 ${
-              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
-            }`}
+            className="rounded-full px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/12 disabled:opacity-30"
           >
             ←
           </button>
@@ -1365,24 +1363,31 @@ function PlayRoomInner() {
             disabled={busy || (view.phase === 'lobby' && playerCount === 0)}
             onClick={handleNext}
             title="Next (→)"
-            className="rounded-full bg-[#3B66F5] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#2E55DC] disabled:opacity-40"
+            className="rounded-full bg-[#196CFF] px-3.5 py-1.5 text-[11px] font-extrabold text-white transition-colors hover:bg-[#155EEF] disabled:opacity-40"
           >
             {view.phase === 'lobby' ? 'Start →' : 'Next →'}
           </button>
           {view.phase === 'question' && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleExtendTimer}
-              title="Add 10 seconds"
-              className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
-                theme.isDark
-                  ? 'text-[#FCD34D] hover:bg-white/12'
-                  : 'text-[#B45309] hover:bg-[#FEF3C7]'
-              }`}
-            >
-              +10s
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleExtendTimer}
+                title="Add 10 seconds"
+                className="rounded-full px-2.5 py-1.5 text-[11px] font-bold text-[#FCD34D] transition-colors hover:bg-white/12 disabled:opacity-40"
+              >
+                +10s
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleEndTimer}
+                title="End timer early"
+                className="rounded-full px-2.5 py-1.5 text-[11px] font-bold text-[#FCA5A5] transition-colors hover:bg-white/12 disabled:opacity-40"
+              >
+                End Timer
+              </button>
+            </>
           )}
           {(view.phase === 'question' || view.phase === 'reveal') && (
             <button
@@ -1390,9 +1395,7 @@ function PlayRoomInner() {
               disabled={busy}
               onClick={handleResetQuestion}
               title="Replay this question"
-              className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
-                theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
-              }`}
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/12 disabled:opacity-40"
             >
               Replay
             </button>
@@ -1402,23 +1405,17 @@ function PlayRoomInner() {
               type="button"
               onClick={() => updateSettings({ hideResults: !view.settings.hideResults })}
               title="Toggle vote bars (H)"
-              className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
-                theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
-              }`}
+              className="rounded-full px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/12"
             >
               {view.settings.hideResults ? 'Show' : 'Hide'}
             </button>
           )}
-          <span
-            className={`mx-1 h-3.5 w-px ${theme.isDark ? 'bg-white/20' : 'bg-[#E5E7EB]'}`}
-          />
+          <span className="mx-1 h-3.5 w-px bg-white/20" />
           <button
             type="button"
             onClick={() => setShowQrModal(true)}
             title="QR code (Q)"
-            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
-              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
-            }`}
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/12"
           >
             QR
           </button>
@@ -1426,9 +1423,7 @@ function PlayRoomInner() {
             type="button"
             onClick={() => setShowRemoteModal(true)}
             title="Phone remote"
-            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
-              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
-            }`}
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/12"
           >
             Remote
           </button>
@@ -1436,9 +1431,7 @@ function PlayRoomInner() {
             type="button"
             onClick={toggleSound}
             title="Mute (M)"
-            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
-              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
-            }`}
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/12"
           >
             {soundOn ? 'Sound' : 'Muted'}
           </button>
@@ -1446,9 +1439,7 @@ function PlayRoomInner() {
             type="button"
             onClick={toggleFullscreen}
             title="Fullscreen (F)"
-            className={`rounded-full px-2 py-1.5 text-[11px] font-bold ${
-              theme.isDark ? 'hover:bg-white/12' : 'hover:bg-[#101828]/8'
-            }`}
+            className="rounded-full px-2 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-white/12"
           >
             {isFullscreen ? 'Exit' : 'Full'}
           </button>
@@ -1755,6 +1746,35 @@ function PlayRoomInner() {
                         </strong>{' '}
                         at aayahplay.com
                       </p>
+                      <div
+                        className={`mt-2.5 inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold sm:text-xs ${
+                          theme.isDark
+                            ? 'border-white/12 bg-white/8 text-[#CBD5E1]'
+                            : 'border-[#E5E7EB] bg-[#F8FAFC] text-[#475467]'
+                        }`}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            theme.isDark ? 'text-[#93C5FD]' : 'text-[#196CFF]'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="16" x2="12" y2="12" />
+                          <line x1="12" y1="8" x2="12.01" y2="8" />
+                        </svg>
+                        <span>
+                          {view.settings.speedScoring
+                            ? 'Wrong answer gives 0 points · Answer fast to get more points!'
+                            : 'Fixed scoring · Every correct answer awards 1,000 points'}
+                        </span>
+                      </div>
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
@@ -2100,9 +2120,18 @@ function PlayRoomInner() {
                           type="button"
                           disabled={!playerCount || busy}
                           onClick={handleNext}
-                          className="btn-slide flex w-full items-center justify-center gap-2 rounded-full bg-[#3B66F5] px-6 py-2.5 text-sm font-extrabold text-white hover:bg-[#2E55DC] disabled:bg-[#D0D5DD] disabled:text-[#667085] sm:w-auto"
+                          className={`btn-slide flex w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-extrabold text-white transition-colors disabled:bg-[#D0D5DD] disabled:text-[#667085] sm:w-auto ${
+                            theme.isDark
+                              ? 'bg-[#196CFF] hover:bg-[#155EEF]'
+                              : 'bg-[#1D2939] hover:bg-[#101828]'
+                          }`}
                         >
-                          <span>{busy ? 'Starting…' : 'Start Countdown'}</span>
+                          <span>{busy ? 'Starting…' : 'Start quiz'}</span>
+                          {!busy && playerCount > 0 && (
+                            <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 font-sans text-[10px] font-bold tracking-wide text-white/90 uppercase sm:inline-block">
+                              Enter
+                            </kbd>
+                          )}
                           <span aria-hidden="true" className="btn-arrow">→</span>
                         </button>
                       )}
@@ -2652,18 +2681,6 @@ function PlayRoomInner() {
                   )
                 })()}
 
-                {/* Lobby Chat (open only in waiting room & after game) */}
-                {!isFullscreen && (
-                  <RoomChat
-                    code={rawCode}
-                    messages={view.chat ?? []}
-                    hostToken={session.host}
-                    playerId={session.id}
-                    senderName={session.name || (session.host ? 'Host' : undefined)}
-                    onMessageSent={fetchState}
-                    isDark={theme.isDark}
-                  />
-                )}
               </div>
             )}
 
@@ -2687,8 +2704,17 @@ function PlayRoomInner() {
                       : ''}
                   </p>
                   <h2 className="mt-2 text-2xl font-extrabold tracking-[-0.03em] sm:text-4xl">
-                    Answer fast to get more points!
+                    {view.settings.speedScoring
+                      ? 'Answer fast to get more points!'
+                      : 'Get ready for the next question!'}
                   </h2>
+                  <p
+                    className={`mt-2 text-base font-bold sm:text-xl ${
+                      theme.isDark ? 'text-[#CBD5E1]' : 'text-[#475467]'
+                    }`}
+                  >
+                    Look at your phone!
+                  </p>
 
                   <div className="relative my-8 flex h-48 w-48 items-center justify-center sm:h-52 sm:w-52">
                     <svg className="h-full w-full -rotate-90" viewBox="0 0 200 200" aria-hidden="true">
@@ -2705,7 +2731,7 @@ function PlayRoomInner() {
                         cy="100"
                         r="82"
                         fill="none"
-                        stroke="#3B66F5"
+                        stroke="#196CFF"
                         strokeWidth="10"
                         strokeLinecap="round"
                         strokeDasharray={cCirc.toFixed(1)}
@@ -2721,7 +2747,17 @@ function PlayRoomInner() {
                     </span>
                   </div>
 
-                  <p className="max-w-lg text-sm font-semibold opacity-75 sm:text-base">
+                  <span
+                    className={`inline-flex items-center rounded-full border px-3.5 py-1 text-xs font-bold tabular-nums ${
+                      theme.isDark
+                        ? 'border-white/12 bg-white/8 text-[#CBD5E1]'
+                        : 'border-[#E5E7EB] bg-[#F8FAFC] text-[#475467]'
+                    }`}
+                  >
+                    Question {view.q + 1} of {view.total} starting…
+                  </span>
+
+                  <p className="mt-3 max-w-lg text-sm font-semibold opacity-75 sm:text-base">
                     {view.question.prompt || 'Which Surah matches this clue?'}
                   </p>
                 </section>
@@ -2771,7 +2807,7 @@ function PlayRoomInner() {
                       </div>
 
                       <h1 className="mt-2 text-xl font-extrabold tracking-[-0.03em] sm:text-3xl">
-                        {view.question.prompt || 'Which Surah matches this clue?'}
+                        {view.q + 1}. {view.question.prompt || 'Which Surah matches this clue?'}
                       </h1>
 
                       {session.host && (
@@ -2966,9 +3002,29 @@ function PlayRoomInner() {
                     )}
 
                     {view.question.hint && (
-                      <p className="mx-auto mt-3 inline-flex rounded-full bg-[#FEF3C7] px-3.5 py-1 text-xs font-bold text-[#92400E]">
-                        Hint: {view.question.hint}
-                      </p>
+                      <div
+                        className={`mx-auto mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold ${
+                          theme.isDark
+                            ? 'border-[#F4A62A]/35 bg-[#F4A62A]/15 text-[#FCD34D]'
+                            : 'border-[#F4A62A]/40 bg-[#FEF6E6] text-[#8A5300]'
+                        }`}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="16" x2="12" y2="12" />
+                          <line x1="12" y1="8" x2="12.01" y2="8" />
+                        </svg>
+                        <span>Hint: {view.question.hint}</span>
+                      </div>
                     )}
 
                     {picked !== null && Boolean(session.id) && (
@@ -3074,22 +3130,26 @@ function PlayRoomInner() {
                         {view.question.options.map((opt, i) => {
                           const st = OPTION_STYLES[i] ?? OPTION_STYLES[0]
                           const isPicked = picked === i
+                          const isMarigold = st.hex === '#F4A62A'
                           return (
                             <button
                               key={opt}
                               type="button"
+                              aria-pressed={isPicked}
                               disabled={!session.id || picked !== null}
                               onClick={() => handleAnswer(i)}
-                              className={`flex w-full justify-between gap-3 rounded-xl px-4 text-left transition-all hover:-translate-y-0.5 disabled:cursor-default disabled:hover:translate-y-0 ${
+                              className={`flex w-full justify-between gap-3 rounded-xl border px-4 text-left transition-all hover:-translate-y-0.5 disabled:cursor-default disabled:hover:translate-y-0 ${
                                 hasLongOption ? 'items-start' : 'items-center'
                               } ${
                                 isFullscreen ? 'py-3.5' : 'py-4 sm:py-5'
                               } ${
                                 isPicked
-                                  ? 'text-white shadow-md'
+                                  ? isMarigold
+                                    ? 'border-transparent text-[#101828] shadow-md'
+                                    : 'border-transparent text-white shadow-md'
                                   : theme.isDark
-                                    ? 'bg-[#181F3A] text-[#F8FAFC] hover:bg-[#222C50]'
-                                    : 'bg-[#F7F7F5] text-[#101828] hover:bg-[#EFEFEA]'
+                                    ? 'border-white/12 bg-[#181F3A] text-[#F8FAFC] hover:bg-[#222C50]'
+                                    : 'border-[#E5E7EB] bg-white text-[#101828] hover:bg-[#F8FAFC]'
                               }`}
                               style={isPicked ? { backgroundColor: st.hex } : undefined}
                             >
@@ -3102,20 +3162,70 @@ function PlayRoomInner() {
                                   className={`h-3.5 w-3.5 shrink-0 rounded-full ${
                                     hasLongOption ? 'mt-1.5' : ''
                                   }`}
-                                  style={{ backgroundColor: isPicked ? '#FFFFFF' : st.hex }}
+                                  style={{
+                                    backgroundColor: isPicked
+                                      ? isMarigold
+                                        ? '#101828'
+                                        : '#FFFFFF'
+                                      : st.hex,
+                                  }}
                                 />
                                 <span className="break-words whitespace-normal text-sm leading-snug font-bold sm:text-base">
                                   <ArabicAwareText text={opt} />
                                 </span>
                               </div>
                               {isPicked && (
-                                <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase">
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold text-[#101828] shadow-sm">
+                                  <FlatCheckIcon className="h-3 w-3" />
                                   Locked
                                 </span>
                               )}
                             </button>
                           )
                         })}
+                      </div>
+                    )
+                  })()}
+
+                  {/* Player Reactions + Live Personal Score Pill */}
+                  {Boolean(session.id) && (() => {
+                    const myIdx = view.board.findIndex(p => p.id === session.id)
+                    const myEntry = myIdx >= 0 ? view.board[myIdx] : null
+                    return (
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${
+                          theme.isDark ? 'border-white/12' : 'border-[#E5E7EB]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5" role="group" aria-label="Send reaction">
+                          {FLAT_REACTIONS.map(r => (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() => sendReaction(r.id)}
+                              aria-label={r.label}
+                              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-transform hover:scale-110 active:scale-95 ${
+                                theme.isDark
+                                  ? 'border-white/12 bg-white/8'
+                                  : 'border-[#E5E7EB] bg-white hover:bg-[#F8FAFC]'
+                              }`}
+                              style={{ color: r.color }}
+                            >
+                              <FlatReactionIcon id={r.id} className="h-4 w-4" />
+                            </button>
+                          ))}
+                        </div>
+                        {myEntry && (
+                          <div
+                            className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold tabular-nums ${
+                              theme.isDark
+                                ? 'bg-white/10 text-[#F8FAFC]'
+                                : 'bg-[#1D2939] text-white'
+                            }`}
+                          >
+                            {myEntry.score.toLocaleString()} pts · #{myIdx + 1}
+                          </div>
+                        )}
                       </div>
                     )
                   })()}
@@ -3134,14 +3244,26 @@ function PlayRoomInner() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p
-                      className={`text-[11px] font-bold tracking-[0.14em] uppercase ${
-                        theme.isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
-                      }`}
-                    >
-                      Question {view.q + 1} of {view.total} · Results · {totalVotes}{' '}
-                      {totalVotes === 1 ? 'response' : 'responses'}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p
+                        className={`text-[11px] font-bold tracking-[0.14em] uppercase ${
+                          theme.isDark ? 'text-[#8B97B8]' : 'text-[#667085]'
+                        }`}
+                      >
+                        Question {view.q + 1} of {view.total} · Results · {totalVotes}{' '}
+                        {totalVotes === 1 ? 'response' : 'responses'}
+                      </p>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                          theme.isDark
+                            ? 'border-[#00A88F]/35 bg-[#00A88F]/20 text-[#5EEAD4]'
+                            : 'border-[#00A88F]/35 bg-[#00A88F]/12 text-[#007A67]'
+                        }`}
+                      >
+                        <FlatCheckIcon className="h-3 w-3" />
+                        Correct Answer Revealed
+                      </span>
+                    </div>
                     <h1 className="mt-1.5 text-xl font-extrabold tracking-[-0.03em] sm:text-3xl">
                       {view.question.prompt || 'Correct Answer'}
                     </h1>
@@ -3203,7 +3325,24 @@ function PlayRoomInner() {
                                       <FlatCheckIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                     </span>
                                   ) : (
-                                    <span className="h-6 sm:h-8" />
+                                    <span
+                                      className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E85D75]/30 bg-[#E85D75]/15 text-[#E85D75] sm:h-8 sm:w-8"
+                                      aria-label="Incorrect"
+                                    >
+                                      <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth={2.5}
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="h-3 w-3 sm:h-3.5 sm:w-3.5"
+                                        aria-hidden="true"
+                                      >
+                                        <line x1="18" y1="6" x2="6" y2="18" />
+                                        <line x1="6" y1="6" x2="18" y2="18" />
+                                      </svg>
+                                    </span>
                                   )}
                                   <span
                                     className={`text-lg font-extrabold tabular-nums sm:text-3xl ${
@@ -3358,23 +3497,40 @@ function PlayRoomInner() {
                 )}
 
                 {view.question.context && (
-                  <p
-                    className={`mx-auto max-w-2xl text-center text-xs leading-relaxed sm:text-sm ${
-                      theme.isDark ? 'text-[#CBD5E1]' : 'text-[#475467]'
+                  <div
+                    className={`mx-auto flex max-w-2xl items-start gap-3 rounded-2xl border px-4 py-3 text-left text-xs leading-relaxed sm:text-sm ${
+                      theme.isDark
+                        ? 'border-white/12 bg-[#181F3A] text-[#CBD5E1]'
+                        : 'border-[#E5E7EB] bg-[#F8FAFC] text-[#475467]'
                     }`}
                   >
-                    <strong className="text-[#00A88F]">
-                      {view.question.answer !== null ? (
-                        <>
-                          <ArabicAwareText text={view.question.options[view.question.answer]} />
-                          {': '}
-                        </>
-                      ) : (
-                        'Insight: '
-                      )}
-                    </strong>
-                    <ArabicAwareText text={view.question.context} />
-                  </p>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#00A88F]"
+                      aria-hidden="true"
+                    >
+                      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                    </svg>
+                    <p>
+                      <strong className="text-[#00A88F]">
+                        {view.question.answer !== null ? (
+                          <>
+                            <ArabicAwareText text={view.question.options[view.question.answer]} />
+                            {': '}
+                          </>
+                        ) : (
+                          'Insight: '
+                        )}
+                      </strong>
+                      <ArabicAwareText text={view.question.context} />
+                    </p>
+                  </div>
                 )}
 
                 {/* Understated Controls Strip */}
@@ -3555,22 +3711,28 @@ function PlayRoomInner() {
                   onPlayAgain={handlePlayAgain}
                   onHostNew={handleHostNew}
                 />
-                {!isFullscreen && (
-                  <RoomChat
-                    code={rawCode}
-                    messages={view.chat ?? []}
-                    hostToken={session.host}
-                    playerId={session.id}
-                    senderName={session.name || (session.host ? 'Host' : undefined)}
-                    onMessageSent={fetchState}
-                    isDark={theme.isDark}
-                  />
-                )}
               </div>
             )}
           </div>
         )}
       </main>
+
+      {/* Floating Room Chat anchored directly to viewport (outside transformed stage container) */}
+      {!notFound &&
+        session &&
+        view &&
+        !isFullscreen &&
+        (view.phase === 'lobby' || view.phase === 'finished') && (
+          <RoomChat
+            code={rawCode}
+            messages={view.chat ?? []}
+            hostToken={session.host}
+            playerId={session.id}
+            senderName={session.name || (session.host ? 'Host' : undefined)}
+            onMessageSent={fetchState}
+            isDark={theme.isDark}
+          />
+        )}
 
       {!isFullscreen && <Footer />}
     </div>

@@ -233,11 +233,11 @@ export function HomeClient() {
               placeholder="482 910"
               value={formatRoomCode(joinCode)}
               onChange={e => setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-xs font-bold tracking-[0.16em] text-[#101828] tabular-nums placeholder:font-medium placeholder:tracking-normal placeholder:text-[#98A2B3] focus:border-[#196CFF] focus:outline-none sm:w-36"
+              className="min-w-0 flex-1 rounded-full border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold tracking-[0.16em] text-[#101828] tabular-nums placeholder:font-medium placeholder:tracking-normal placeholder:text-[#98A2B3] focus:border-[#196CFF] focus:outline-none sm:w-36"
             />
             <button
               type="submit"
-              className="btn-slide shrink-0 rounded-lg bg-[#101828] px-4 py-2 text-xs font-bold text-white hover:bg-[#1D2939]"
+              className="btn-slide shrink-0 rounded-full bg-[#1D2939] px-5 py-2 text-xs font-bold text-white hover:bg-[#101828]"
             >
               Join
             </button>
@@ -284,7 +284,7 @@ export function HomeClient() {
                 )}
                 <Link
                   href="/create"
-                  className="btn-slide flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] active:scale-[0.98] sm:w-auto sm:text-[15px]"
+                  className="btn-slide flex w-full items-center justify-center gap-2 rounded-full bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] active:scale-[0.98] sm:w-auto sm:text-[15px]"
                 >
                   <span>Host a Game</span>
                   <span aria-hidden="true" className="btn-arrow">
@@ -293,7 +293,7 @@ export function HomeClient() {
                 </Link>
                 <Link
                   href="/join"
-                  className="btn-slide flex w-full items-center justify-center rounded-xl border border-[#D0D5DD] bg-white px-6 py-3.5 text-sm font-bold text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] active:scale-[0.98] sm:w-auto sm:text-[15px]"
+                  className="btn-slide flex w-full items-center justify-center rounded-full border border-[#D0D5DD] bg-white px-6 py-3.5 text-sm font-bold text-[#101828] hover:border-[#196CFF] hover:bg-[#EEF4FF] hover:text-[#196CFF] active:scale-[0.98] sm:w-auto sm:text-[15px]"
                 >
                   Join with Code
                 </Link>
@@ -632,7 +632,7 @@ export function HomeClient() {
 
               <Link
                 href="/create"
-                className="btn-slide mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF]"
+                className="btn-slide mt-8 flex w-full items-center justify-center gap-2 rounded-full bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF]"
               >
                 <span>Start Hosting Free</span>
                 <span aria-hidden="true" className="btn-arrow">→</span>
@@ -689,11 +689,11 @@ export function HomeClient() {
         <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8">
           <RevealOnScroll>
           <div className="overflow-hidden rounded-2xl bg-[#101828]">
-            <div className="flex h-1.5 w-full">
-              <div className="flex-1 bg-[#196CFF]" />
-              <div className="flex-1 bg-[#FF5A5F]" />
-              <div className="flex-1 bg-[#0F9D7A]" />
-              <div className="flex-1 bg-[#F5A623]" />
+            <div className="flex h-1 w-full">
+              <div className="flex-1 bg-[#3B66F5]" />
+              <div className="flex-1 bg-[#E85D75]" />
+              <div className="flex-1 bg-[#00A88F]" />
+              <div className="flex-1 bg-[#F4A62A]" />
             </div>
             <div className="flex flex-col items-center justify-between gap-6 px-6 py-10 text-center sm:px-12 sm:py-14 md:flex-row md:text-left">
               <div className="max-w-xl">
@@ -707,13 +707,13 @@ export function HomeClient() {
               <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
                 <Link
                   href="/create"
-                  className="btn-slide rounded-xl bg-[#196CFF] px-7 py-3.5 text-center text-sm font-bold text-white hover:bg-[#155EEF]"
+                  className="btn-slide rounded-full bg-[#196CFF] px-7 py-3.5 text-center text-sm font-bold text-white hover:bg-[#155EEF]"
                 >
                   Host a Game
                 </Link>
                 <Link
                   href="/join"
-                  className="btn-slide rounded-xl border border-white/30 bg-white/10 px-7 py-3.5 text-center text-sm font-bold text-white hover:bg-white/20"
+                  className="btn-slide rounded-full border border-white/30 bg-white/10 px-7 py-3.5 text-center text-sm font-bold text-white hover:bg-white/20"
                 >
                   Join Room
                 </Link>

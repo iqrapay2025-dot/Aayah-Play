@@ -535,6 +535,36 @@ export function MentimeterWinners({
           fullscreen ? 'min-h-0 flex-1 pt-6 pb-0' : 'pt-10 pb-0 sm:pt-12'
         }`}
       >
+        {/* Subtle faded background horizontal leaderboard bars (Stitch FinalWinnerCelebration) */}
+        {board.length > 0 && (
+          <div
+            className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${
+              theme.isDark ? 'opacity-[0.12]' : 'opacity-[0.08]'
+            }`}
+            aria-hidden="true"
+          >
+            <div className="mx-auto flex h-full max-w-4xl flex-col justify-center gap-5 px-6 sm:px-10">
+              {board.slice(0, 6).map((p, idx) => {
+                const maxS = Math.max(100, board[0]?.score ?? 100)
+                const pct = Math.max(24, Math.round((p.score / maxS) * 86))
+                const barColors = ['#3B66F5', '#E85D75', '#00A88F', '#F4A62A']
+                return (
+                  <div key={`bg-${p.id}`} className="flex items-center gap-4">
+                    <div className="w-8 shrink-0 sm:w-12" />
+                    <div
+                      className="h-7 rounded-full sm:h-8"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: barColors[idx % barColors.length],
+                      }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         {beat >= 3 && <ConfettiBurst />}
 
         <div className="relative z-10 flex w-full max-w-3xl flex-1 flex-col items-center justify-between">
@@ -546,6 +576,20 @@ export function MentimeterWinners({
             >
               Final Results · {totalQuestions} Questions
             </span>
+
+            {beat >= 3 && winner && (
+              <span
+                className={`mt-2.5 inline-flex items-center rounded-full border px-3.5 py-1 text-xs font-bold tabular-nums ${
+                  theme.isDark
+                    ? 'border-[#F4A62A]/35 bg-[#F4A62A]/15 text-[#FCD34D]'
+                    : 'border-[#F4A62A]/40 bg-[#FEF6E6] text-[#8A5300]'
+                }`}
+              >
+                {winner.correctCount != null
+                  ? `1st Place · ${winner.correctCount}/${totalQuestions} Correct`
+                  : `1st Place · ${winner.score.toLocaleString()} p`}
+              </span>
+            )}
 
             <h1
               className={`mt-2 font-extrabold tracking-[-0.03em] transition-all duration-500 ${

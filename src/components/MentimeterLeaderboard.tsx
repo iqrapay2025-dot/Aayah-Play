@@ -69,8 +69,8 @@ export function MentimeterLeaderboard({
   const [stage, setStage] = useState<'baseline' | 'grow' | 'reorder' | 'highlight'>('baseline')
   const [tickProgress, setTickProgress] = useState(0)
 
-  const rowHeight = compact ? 44 : 52
-  const rowGap = compact ? 6 : 8
+  const rowHeight = compact ? 52 : 64
+  const rowGap = compact ? 8 : 10
   const slot = rowHeight + rowGap
 
   const top = board
@@ -224,9 +224,13 @@ export function MentimeterLeaderboard({
               const isMe = p.id === myId
               const isFastest = Boolean(fastestId && p.id === fastestId)
 
-              const basePct = p.prevScore > 0 ? Math.max(8, (p.prevScore / maxScore) * 100) : 0
-              const fullPct = p.score > 0 ? Math.max(10, (p.score / maxScore) * 100) : 4
-              const gainPct = Math.max(0, fullPct - basePct)
+              const barRatio = p.score > 0 ? Math.max(0.14, p.score / maxScore) : 0.08
+              const prevRatio =
+                p.prevScore > 0 ? Math.max(0.1, Math.min(barRatio, p.prevScore / maxScore)) : 0
+              const baseInnerPct =
+                barRatio > 0 ? Math.max(0, Math.min(100, (prevRatio / barRatio) * 100)) : 0
+              const gainInnerPct = Math.max(0, 100 - baseInnerPct)
+              const desktopBarPct = Math.round(barRatio * 62)
               const displayedScore = Math.round(
                 p.prevScore + (p.score - p.prevScore) * tickProgress
               )
@@ -243,7 +247,7 @@ export function MentimeterLeaderboard({
                     height: `${rowHeight}px`,
                     transform: `translateY(${displayRank * slot}px)`,
                   }}
-                  className={`rank-glide absolute inset-x-0 top-0 flex items-center gap-1.5 rounded-xl px-1 sm:gap-4 sm:px-1.5 ${
+                  className={`rank-glide absolute inset-x-0 top-0 flex items-center gap-2 rounded-xl px-1 sm:gap-4 sm:px-2 ${
                     isMe
                       ? isDark
                         ? 'bg-[#3B66F5]/18'
@@ -251,28 +255,78 @@ export function MentimeterLeaderboard({
                       : ''
                   }`}
                 >
-                  {/* Rank + Avatar + Name */}
-                  <div className="flex w-24 shrink-0 items-center gap-1.5 min-[400px]:w-28 sm:w-44 sm:gap-2.5">
-                    <span
-                      className={`w-4 shrink-0 text-right text-xs font-bold tabular-nums ${
-                        isDark ? 'text-[#8B97B8]' : 'text-[#8C94A2]'
-                      }`}
-                    >
-                      {displayRank + 1}
-                    </span>
-                    <span className="shrink-0 sm:hidden">
-                      <PlayerAvatar avatarId={p.avatar} size="xs" />
-                    </span>
-                    <span className="hidden shrink-0 sm:inline-flex">
-                      <PlayerAvatar avatarId={p.avatar} size={compact ? 'xs' : 'sm'} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1">
-                        <span
-                          className={`truncate font-bold ${
-                            compact ? 'text-xs sm:text-sm' : 'text-xs sm:text-sm'
-                          }`}
-                        >
+                  {/* Left Score Column: subtle rank + bold tabular score */}
+                  <div className="flex w-20 shrink-0 flex-col items-end justify-center leading-tight sm:w-28">
+                    <div className="flex items-baseline gap-1.5 tabular-nums">
+                      <span
+                        className={`text-[10px] font-bold sm:text-xs ${
+                          isDark ? 'text-[#8B97B8]' : 'text-[#8C94A2]'
+                        }`}
+                      >
+                        #{displayRank + 1}
+                      </span>
+                      <span className="text-xs font-extrabold sm:text-base">
+                        {displayedScore.toLocaleString()} p
+                      </span>
+                    </div>
+                    {showGrowth && p.delta > 0 && (
+                      <span
+                        className={`mt-0.5 hidden rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums sm:inline-block ${
+                          isDark
+                            ? 'bg-[#00A88F]/20 text-[#6EE7B7]'
+                            : 'bg-[#DCFCE7] text-[#047857]'
+                        }`}
+                      >
+                        +{p.delta}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Right Racing Pill Bar + Overlapping Tip Avatar + Name */}
+                  <div className="flex min-w-0 flex-1 flex-col justify-center">
+                    <div className="flex min-w-0 items-center">
+                      <div
+                        className={`bar-animate flex shrink-0 overflow-hidden rounded-full ${
+                          compact ? 'h-6 sm:h-7' : 'h-7 sm:h-9'
+                        }`}
+                        style={{
+                          width: `${showGrowth ? Math.min(54, Math.max(12, Math.round(barRatio * 52))) : Math.max(10, Math.round(prevRatio * 52))}%`,
+                          maxWidth: `${desktopBarPct}%`,
+                        }}
+                      >
+                        <div
+                          className="bar-animate h-full shrink-0"
+                          style={{
+                            width: `${baseInnerPct}%`,
+                            backgroundColor: colorHex,
+                          }}
+                        />
+                        <div
+                          className="bar-animate h-full shrink-0 opacity-55"
+                          style={{
+                            width: `${showGrowth ? gainInnerPct : 0}%`,
+                            backgroundColor: colorHex,
+                          }}
+                        />
+                      </div>
+
+                      {/* Overlapping circular avatar at right tip of bar */}
+                      <div
+                        className={`relative z-10 -ml-3 shrink-0 rounded-full ring-3 sm:-ml-4 sm:ring-4 ${
+                          isDark ? 'ring-[#11162B]' : 'ring-white'
+                        }`}
+                      >
+                        <span className="flex sm:hidden">
+                          <PlayerAvatar avatarId={p.avatar} size="xs" />
+                        </span>
+                        <span className="hidden sm:flex">
+                          <PlayerAvatar avatarId={p.avatar} size={compact ? 'xs' : 'sm'} />
+                        </span>
+                      </div>
+
+                      {/* Player Name + You badge + Rank delta + Streak */}
+                      <div className="ml-2 flex min-w-0 flex-1 items-center gap-1.5 sm:ml-2.5">
+                        <span className="truncate text-xs font-bold sm:text-sm">
                           {p.name}
                         </span>
                         {isMe && (
@@ -280,86 +334,37 @@ export function MentimeterLeaderboard({
                             You
                           </span>
                         )}
+                        {showHighlight && rankDelta !== 0 && (
+                          <span
+                            className={`hidden shrink-0 text-[11px] font-extrabold tabular-nums sm:inline ${
+                              rankDelta > 0 ? 'text-[#00A88F]' : 'text-[#E85D75]'
+                            }`}
+                          >
+                            {rankDelta > 0 ? `▲${rankDelta}` : `▼${Math.abs(rankDelta)}`}
+                          </span>
+                        )}
+                        {showHighlight && (p.streak ?? 0) >= 2 && (
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold ${
+                              isDark ? 'text-[#FCD34D]' : 'text-[#B45309]'
+                            }`}
+                          >
+                            <FlatReactionIcon id="flame" className="h-2.5 w-2.5" />
+                            {p.streak}
+                          </span>
+                        )}
                       </div>
-                      {showHighlight && ((p.streak ?? 0) >= 2 || isFastest) && (
-                        <div className="mt-0.5 flex items-center gap-1">
-                          {(p.streak ?? 0) >= 2 && (
-                            <span
-                              className={`inline-flex items-center gap-0.5 text-[10px] font-bold ${
-                                isDark ? 'text-[#FCD34D]' : 'text-[#B45309]'
-                              }`}
-                            >
-                              <FlatReactionIcon id="flame" className="h-2.5 w-2.5" />
-                              {p.streak}
-                            </span>
-                          )}
-                          {isFastest && (
-                            <span
-                              className={`inline-flex items-center gap-0.5 text-[10px] font-bold ${
-                                isDark ? 'text-[#6EE7B7]' : 'text-[#047857]'
-                              }`}
-                            >
-                              <FlatFastIcon className="h-2.5 w-2.5" />
-                              <span className="hidden sm:inline">Fast</span>
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Pill-ended Racing Horizontal Bar + Tip Score */}
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <div
-                      className={`relative flex ${compact ? 'h-6' : 'h-7'} flex-1 items-center overflow-hidden rounded-full ${
-                        isDark ? 'bg-white/8' : 'bg-[#F1F2F6]'
-                      }`}
-                    >
-                      <div
-                        className="bar-animate h-full rounded-l-full"
-                        style={{
-                          width: `${basePct}%`,
-                          backgroundColor: colorHex,
-                        }}
-                      />
-                      <div
-                        className="bar-animate h-full rounded-r-full opacity-50"
-                        style={{
-                          width: `${showGrowth ? gainPct : 0}%`,
-                          backgroundColor: colorHex,
-                        }}
-                      />
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
-                      {showHighlight && rankDelta !== 0 && (
-                        <span
-                          className={`hidden text-[11px] font-extrabold sm:inline ${
-                            rankDelta > 0 ? 'text-[#00A88F]' : 'text-[#E85D75]'
-                          }`}
-                        >
-                          {rankDelta > 0 ? `▲${rankDelta}` : `▼${Math.abs(rankDelta)}`}
+                    {/* Italicized emerald fastest pill below fastest player's bar */}
+                    {showHighlight && isFastest && (
+                      <div className="mt-1 flex items-center">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#00A88F] px-2.5 py-0.5 text-[10px] font-extrabold text-white italic shadow-sm">
+                          <FlatFastIcon className="h-2.5 w-2.5 not-italic" />
+                          fastest
                         </span>
-                      )}
-                      {showGrowth && p.delta > 0 && (
-                        <span
-                          className={`hidden rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:inline ${
-                            isDark
-                              ? 'bg-[#00A88F]/20 text-[#6EE7B7]'
-                              : 'bg-[#DCFCE7] text-[#047857]'
-                          }`}
-                        >
-                          +{p.delta}
-                        </span>
-                      )}
-                      <span
-                        className={`w-12 text-right font-extrabold sm:w-14 ${
-                          compact ? 'text-xs sm:text-sm' : 'text-xs sm:text-sm'
-                        }`}
-                      >
-                        {displayedScore.toLocaleString()}
-                      </span>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )

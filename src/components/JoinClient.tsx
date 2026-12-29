@@ -165,17 +165,18 @@ function JoinFormInner() {
   return (
     <div className="stage-enter mx-auto max-w-4xl space-y-6 sm:space-y-8">
       <section className="overflow-hidden rounded-2xl bg-[#101828]">
-        <div className="flex h-1.5 w-full">
-          <div className="flex-1 bg-[#196CFF]" />
-          <div className="flex-1 bg-[#FF5A5F]" />
-          <div className="flex-1 bg-[#0F9D7A]" />
-          <div className="flex-1 bg-[#F5A623]" />
+        <div className="flex h-1 w-full">
+          <div className="flex-1 bg-[#3B66F5]" />
+          <div className="flex-1 bg-[#E85D75]" />
+          <div className="flex-1 bg-[#00A88F]" />
+          <div className="flex-1 bg-[#F4A62A]" />
         </div>
         <div className="px-5 py-9 text-center sm:px-10 sm:py-12">
-          <p className="text-xs font-bold tracking-[0.16em] text-[#93C5FD] uppercase">
-            Join Live Session
-          </p>
-          <h1 className="mt-2.5 text-2xl font-extrabold tracking-[-0.04em] text-white sm:text-5xl">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold tracking-[0.1em] text-white uppercase">
+            <span className="h-2 w-2 rounded-full bg-[#00A88F]" aria-hidden="true" />
+            Live Multiplayer · No App Required
+          </span>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-[-0.04em] text-white sm:text-5xl">
             Step into the waiting room
           </h1>
           <p className="mx-auto mt-3 max-w-md text-sm font-medium text-[#D0D5DD] sm:text-base">
@@ -383,7 +384,7 @@ function JoinFormInner() {
           <button
             type="submit"
             disabled={busy}
-            className="btn-slide mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60 sm:text-base"
+            className="btn-slide mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60 sm:text-base"
           >
             <span>{busy ? 'Joining Room…' : 'Enter Waiting Room'}</span>
             <span aria-hidden="true" className="btn-arrow">
@@ -392,32 +393,79 @@ function JoinFormInner() {
           </button>
         </form>
 
-        <aside className="flex flex-col justify-between rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-4 sm:p-6 lg:col-span-4">
-          <div>
-            <p className="text-[11px] font-bold tracking-[0.14em] text-[#196CFF] uppercase">
-              Lobby Preview
-            </p>
-            <div className="mt-4 flex flex-col items-center rounded-xl border border-[#E4E7EC] bg-white p-5 text-center sm:mt-5 sm:p-6">
-              <PlayerAvatar avatarId={avatar} size="xl" />
-              <p className="mt-3 text-lg font-extrabold text-[#101828]">
-                {name.trim() || 'Your Name'}
-              </p>
-              <p className="mt-0.5 text-xs font-bold tracking-widest text-[#196CFF] uppercase tabular-nums">
-                {code ? `Room ${formatRoomCode(code)}` : 'Room ------'}
-              </p>
-              <span className="mt-4 inline-flex items-center rounded-full bg-[#D1FAE5] px-3 py-1 text-xs font-bold text-[#047857]">
-                Ready to join
+        <aside className="flex flex-col justify-between gap-5 rounded-2xl border border-[#E4E7EC] bg-white p-5 sm:p-6 lg:col-span-4">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold tracking-[-0.015em] text-[#101828] sm:text-base">
+                Live Lobby Preview
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                  roomStatus === 'found'
+                    ? 'border-[#00A88F]/35 bg-[#00A88F]/12 text-[#007A67]'
+                    : 'border-[#E4E7EC] bg-[#FAF9F6] text-[#475467]'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    roomStatus === 'found' ? 'bg-[#00A88F]' : 'bg-[#98A2B3]'
+                  }`}
+                  aria-hidden="true"
+                />
+                {roomStatus === 'found' ? 'Found' : 'Ready'}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold tracking-wider text-[#667085] uppercase">
+                    Current Session
+                  </p>
+                  <p className="mt-0.5 text-sm leading-snug font-bold text-[#101828]">
+                    {roomMeta?.title || 'Enter a 6-digit code'}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-[#E4E7EC] bg-white px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-[#101828] tabular-nums">
+                  {code ? formatRoomCode(code) : '--- ---'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#196CFF]/30 bg-[#EEF4FF]/60 p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span key={avatar} className="menti-spring-pop shrink-0">
+                  <PlayerAvatar avatarId={avatar} size="md" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-extrabold text-[#101828]">
+                    {name.trim() || 'Your Name'}
+                  </p>
+                  <p className="text-xs font-medium text-[#475467]">
+                    Ready to join
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full border border-[#196CFF]/20 bg-[#EEF4FF] px-2.5 py-0.5 text-[11px] font-bold text-[#196CFF]">
+                You
               </span>
             </div>
           </div>
 
-          <p className="mt-5 text-center text-xs font-medium text-[#667085]">
-            Hosting a session?{' '}
-            <Link href="/" className="font-bold text-[#196CFF] hover:underline">
-              Return home
-            </Link>{' '}
-            to launch a room.
-          </p>
+          <div className="flex items-center justify-between gap-2 border-t border-[#E4E7EC] pt-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#00A88F]" aria-hidden="true" />
+              <p className="text-xs font-medium text-[#475467]">
+                Waiting for host…
+              </p>
+            </div>
+            <Link
+              href="/create"
+              className="shrink-0 text-xs font-bold text-[#196CFF] hover:underline"
+            >
+              Host a Game
+            </Link>
+          </div>
         </aside>
       </section>
     </div>
