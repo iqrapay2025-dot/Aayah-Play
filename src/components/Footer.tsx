@@ -54,6 +54,17 @@ export function Footer() {
                     Join Room
                   </Link>
                 </li>
+                <li>
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex cursor-not-allowed items-center gap-1.5 text-[#667085]"
+                  >
+                    <span>Ramadan Quiz League</span>
+                    <span className="ramadan-soon-badge rounded-full px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase">
+                      Soon
+                    </span>
+                  </span>
+                </li>
               </ul>
             </div>
 
@@ -80,6 +91,11 @@ export function Footer() {
                 <li>
                   <Link href="/how-to-play#scoring" className="transition-colors hover:text-[#196CFF]">
                     Scoring Guide
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/sponsor" className="transition-colors hover:text-[#196CFF]">
+                    Sponsor &amp; Support
                   </Link>
                 </li>
                 <li>

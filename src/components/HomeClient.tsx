@@ -297,6 +297,17 @@ export function HomeClient() {
                 >
                   Join with Code
                 </Link>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  className="ramadan-soon-pill inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full border px-5 py-3.5 text-sm font-bold sm:w-auto"
+                >
+                  <span>Ramadan Quiz League</span>
+                  <span className="ramadan-soon-badge rounded-full px-2 py-0.5 text-[10px] font-extrabold tracking-wide uppercase">
+                    Coming Soon
+                  </span>
+                </button>
               </div>
 
               {err && (

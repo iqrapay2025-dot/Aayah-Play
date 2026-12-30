@@ -18,6 +18,7 @@ const NAV_LINKS = [
   { href: '/', label: 'Home', desc: 'Overview & live preview' },
   { href: '/create', label: 'Quizzes', desc: 'Pick quiz mode, topic & rules' },
   { href: '/how-to-play', label: 'How to Play', desc: 'Stages & scoring system' },
+  { href: '/sponsor', label: 'Sponsor', desc: 'Partner or support aayahplay' },
   { href: '/join', label: 'Join Room', desc: 'Enter code & pick avatar' },
   { href: '/#pricing', label: 'Pricing', desc: 'Free & upcoming Pro plan' },
   { href: '/#faq', label: 'FAQ', desc: 'Common host & player questions' },
@@ -71,7 +72,7 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
 
           {/* Desktop Center Navigation or Active Room Pill */}
           {!inRoom ? (
-            <nav aria-label="Primary" className="hidden items-center md:flex md:gap-4 lg:gap-7">
+            <nav aria-label="Primary" className="hidden items-center md:flex md:gap-4 lg:gap-6">
               {NAV_LINKS.slice(0, 4).map(link => {
                 const active = pathname === link.href
                 return (
@@ -87,15 +88,27 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
                   </Link>
                 )
               })}
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                title="Ramadan Quiz League — Coming Soon"
+                className="ramadan-soon-pill inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap opacity-95"
+              >
+                <span>Ramadan League</span>
+                <span className="ramadan-soon-badge rounded-full px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase">
+                  Soon
+                </span>
+              </button>
               <Link
                 href="/#pricing"
-                className="nav-link whitespace-nowrap text-[13px] font-semibold text-[#475467] transition-colors hover:text-[#101828] lg:text-sm"
+                className="nav-link hidden whitespace-nowrap text-sm font-semibold text-[#475467] transition-colors hover:text-[#101828] xl:inline-flex"
               >
                 Pricing
               </Link>
               <Link
                 href="/#faq"
-                className="nav-link whitespace-nowrap text-[13px] font-semibold text-[#475467] transition-colors hover:text-[#101828] lg:text-sm"
+                className="nav-link hidden whitespace-nowrap text-sm font-semibold text-[#475467] transition-colors hover:text-[#101828] xl:inline-flex"
               >
                 FAQ
               </Link>
@@ -268,6 +281,20 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
                   </Link>
                 )
               })}
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="ramadan-soon-pill mt-1 flex w-full cursor-not-allowed items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-left opacity-95"
+              >
+                <div>
+                  <p className="text-sm font-bold">Ramadan Quiz League</p>
+                  <p className="text-xs opacity-80">Weekly Ramadan live quizzes &amp; prizes — anticipate!</p>
+                </div>
+                <span className="ramadan-soon-badge shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold tracking-wide uppercase">
+                  Coming Soon
+                </span>
+              </button>
             </nav>
 
             <form

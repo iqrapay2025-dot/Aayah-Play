@@ -988,6 +988,29 @@ html.dark .brand-wordmark-play {
   color: #5D8BFF;
 }
 
+/* Disabled Ramadan Quiz League "Coming Soon" pill styling */
+.ramadan-soon-pill {
+  background-color: #FEF6E6;
+  border-color: rgba(244, 166, 42, 0.45);
+  color: #8A5300;
+}
+
+.ramadan-soon-badge {
+  background-color: rgba(244, 166, 42, 0.25);
+  color: #8A5300;
+}
+
+html.dark .ramadan-soon-pill {
+  background-color: rgba(244, 166, 42, 0.14);
+  border-color: rgba(244, 166, 42, 0.35);
+  color: #FCD34D;
+}
+
+html.dark .ramadan-soon-badge {
+  background-color: rgba(244, 166, 42, 0.22);
+  color: #FDE68A;
+}
+
 /* Prevent accidental horizontal scroll across mobile/tablet while keeping sticky headers intact */
 html,
 body {
