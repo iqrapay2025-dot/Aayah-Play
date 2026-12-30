@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { AvatarId, AvatarPicker, PlayerAvatar, getRandomAvatar } from '@/components/Avatars'
+import { BrandLoader } from '@/components/BrandLoader'
 import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
 import {
@@ -478,11 +479,7 @@ export function JoinClient() {
       <Navbar />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-6 sm:pt-8 lg:px-8">
         <Suspense
-          fallback={
-            <div className="mx-auto max-w-4xl rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-12 text-center text-sm font-bold text-[#196CFF]">
-              Loading join screen…
-            </div>
-          }
+          fallback={<BrandLoader fullScreen={false} label="Loading join screen…" />}
         >
           <JoinFormInner />
         </Suspense>

@@ -1,9 +1,19 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { ImageResponse } from 'next/og'
 
 export const size = { width: 180, height: 180 }
 export const contentType = 'image/png'
 
+function loadLogoDataUri(): string {
+  const logoPath = path.join(process.cwd(), 'public', 'brand', 'logo-white.png')
+  const base64 = fs.readFileSync(logoPath).toString('base64')
+  return `data:image/png;base64,${base64}`
+}
+
 export default function AppleIcon() {
+  const logoSrc = loadLogoDataUri()
+
   return new ImageResponse(
     (
       <div
@@ -11,35 +21,18 @@ export default function AppleIcon() {
           width: '100%',
           height: '100%',
           display: 'flex',
-          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: '#196CFF',
           borderRadius: '36px',
         }}
       >
-        <div
-          style={{
-            color: '#FFFFFF',
-            fontSize: '46px',
-            fontWeight: 800,
-            letterSpacing: '-0.04em',
-            lineHeight: 0.96,
-          }}
-        >
-          aayah
-        </div>
-        <div
-          style={{
-            color: '#DBEAFE',
-            fontSize: '46px',
-            fontWeight: 800,
-            letterSpacing: '-0.04em',
-            lineHeight: 1.04,
-          }}
-        >
-          play
-        </div>
+        <img
+          src={logoSrc}
+          alt="aayahplay"
+          width={89}
+          height={128}
+        />
       </div>
     ),
     size

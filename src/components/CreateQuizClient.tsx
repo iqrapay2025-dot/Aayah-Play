@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { ArabicAwareText } from '@/components/ArabicAwareText'
+import { BrandLogo } from '@/components/BrandLogo'
 import { FlatCheckIcon, FlatClueIcon } from '@/components/FlatIcons'
 import { MentimeterSwitch } from '@/components/MentimeterSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -863,9 +864,9 @@ export function CreateQuizClient() {
 
           <Link
             href="/"
-            className="hidden shrink-0 text-sm font-extrabold tracking-[-0.04em] text-[#101828] sm:inline-flex"
+            className="hidden shrink-0 items-center sm:inline-flex"
           >
-            aayahplay
+            <BrandLogo size="sm" />
           </Link>
 
           <span className="hidden h-5 w-px shrink-0 bg-[#E5E7EB] sm:block" aria-hidden="true" />

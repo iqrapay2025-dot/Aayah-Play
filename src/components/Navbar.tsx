@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { BrandLogo } from '@/components/BrandLogo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { formatRoomCode } from '@/lib/game/session'
 
@@ -60,13 +61,12 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
     <>
       <header className="sticky top-0 z-40 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-1.5 px-3 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
-          {/* Lowercase aayahplay wordmark */}
+          {/* Lowercase aayahplay wordmark + calligraphy logo */}
           <Link
             href="/"
-            className="inline-flex shrink-0 items-baseline rounded-md text-[19px] font-extrabold tracking-[-0.045em] text-[#101828] transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] focus-visible:ring-offset-2 min-[380px]:text-[22px] sm:text-[24px]"
+            className="inline-flex shrink-0 items-center rounded-md transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] focus-visible:ring-offset-2"
           >
-            <span>aayah</span>
-            <span className="text-[#196CFF]">play</span>
+            <BrandLogo size="md" />
           </Link>
 
           {/* Desktop Center Navigation or Active Room Pill */}
@@ -207,9 +207,9 @@ export function Navbar({ roomCode, isHost, inRoom, onLeave }: NavbarProps) {
             <Link
               href="/"
               onClick={() => setMenuOpen(false)}
-              className="text-[20px] font-extrabold tracking-[-0.045em] text-[#101828]"
+              className="inline-flex items-center"
             >
-              aayah<span className="text-[#196CFF]">play</span>
+              <BrandLogo size="md" />
             </Link>
             <button
               type="button"

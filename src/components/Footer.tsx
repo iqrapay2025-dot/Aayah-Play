@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { BrandLogo } from '@/components/BrandLogo'
 
 export function Footer() {
   return (
@@ -18,10 +19,9 @@ export function Footer() {
           <div className="md:col-span-5">
             <Link
               href="/"
-              className="inline-flex items-baseline text-[22px] font-extrabold tracking-[-0.045em] text-[#101828]"
+              className="inline-flex items-center"
             >
-              <span>aayah</span>
-              <span className="text-[#196CFF]">play</span>
+              <BrandLogo size="md" />
             </Link>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#475467]">
               Interactive multiplayer Quran, Hadith, Sahabah &amp; General Quiz platform for classrooms, study circles, and family nights. Live waiting rooms, room chat, and full animated leaderboards.

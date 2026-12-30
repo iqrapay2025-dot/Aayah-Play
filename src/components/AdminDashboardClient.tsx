@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AdminShareCardModal } from '@/components/AdminShareCardModal'
+import { BrandLoader } from '@/components/BrandLoader'
+import { BrandLogo } from '@/components/BrandLogo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import type { AdminDashboardData, DailyMetricPoint } from '@/lib/analytics/admin-metrics'
 import { ADMIN_DATE_RANGES, type AdminDateRange } from '@/lib/analytics/posthog-query'
@@ -325,17 +327,7 @@ export function AdminDashboardClient() {
 
   // ==================== CHECKING STATE ====================
   if (checking) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#FAF9F6] text-[#101828]">
-        <div
-          className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#E4E7EC] border-t-[#3B66F5]"
-          aria-hidden="true"
-        />
-        <p className="text-sm font-bold tracking-[-0.01em] text-[#667085]">
-          Checking admin access…
-        </p>
-      </div>
-    )
+    return <BrandLoader label="Checking admin access…" />
   }
 
   // ==================== LOGIN GATE ====================
@@ -348,8 +340,8 @@ export function AdminDashboardClient() {
 
         <div className="w-full max-w-[400px] rounded-3xl border border-[#E4E7EC] bg-white p-8 shadow-[0_28px_70px_-34px_rgba(16,24,40,0.18)]">
           <div className="flex items-center justify-between">
-            <Link href="/" className="text-2xl font-extrabold tracking-[-0.04em] text-[#101828]">
-              aayah<span className="text-[#3B66F5]">play</span>
+            <Link href="/" className="inline-flex items-center">
+              <BrandLogo size="md" />
             </Link>
             <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-[10px] font-extrabold tracking-[0.1em] text-[#3B66F5] uppercase">
               Admin
@@ -555,8 +547,8 @@ export function AdminDashboardClient() {
       <header className="z-30 border-b border-[#E4E7EC] bg-white/95 backdrop-blur-md sm:sticky sm:top-0">
         <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Link href="/" className="text-xl font-extrabold tracking-[-0.04em] text-[#101828]">
-              aayah<span className="text-[#3B66F5]">play</span>
+            <Link href="/" className="inline-flex items-center">
+              <BrandLogo size="sm" />
             </Link>
             <span className="rounded-full bg-[#EEF4FF] px-3 py-1 text-[10px] font-extrabold tracking-[0.08em] text-[#3B66F5] uppercase">
               {pitchView ? 'Pitch View' : 'Analytics'}

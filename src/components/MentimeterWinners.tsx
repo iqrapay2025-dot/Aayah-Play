@@ -41,6 +41,16 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   return s
 }
 
+function loadImageUrl(src: string): Promise<HTMLImageElement | null> {
+  return new Promise(resolve => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
 function loadSvgImage(markup: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
     const img = new Image()
@@ -162,13 +172,22 @@ async function generateResultCardBlob({
   ctx.stroke()
   ctx.clip()
 
-  // Top bar: lowercase aayahplay wordmark + quiz title pill
-  ctx.font = `800 38px ${fontStack}`
+  // Top bar: calligraphy logo + non-bold lowercase aayahplay wordmark + quiz title pill
+  const logoSrc = isDark ? '/brand/logo-dark.png' : '/brand/logo-light.png'
+  const logoImg = await loadImageUrl(logoSrc)
+  let wordmarkX = 100
+  if (logoImg) {
+    const logoH = 54
+    const logoW = Math.max(1, Math.round((logoImg.width / Math.max(1, logoImg.height)) * logoH))
+    ctx.drawImage(logoImg, 100, 82, logoW, logoH)
+    wordmarkX = 100 + logoW + 14
+  }
+  ctx.font = `400 34px ${fontStack}`
   ctx.fillStyle = ink
-  ctx.fillText('aayah', 100, 122)
+  ctx.fillText('aayah', wordmarkX, 121)
   const wA = ctx.measureText('aayah').width
-  ctx.fillStyle = '#3B66F5'
-  ctx.fillText('play', 100 + wA, 122)
+  ctx.fillStyle = isDark ? '#5D8BFF' : '#196CFF'
+  ctx.fillText('play', wordmarkX + wA, 121)
 
   ctx.font = `700 18px ${fontStack}`
   const cleanTitle = title.length > 36 ? `${title.slice(0, 33)}…` : title
@@ -310,7 +329,7 @@ async function generateResultCardBlob({
 
   ctx.fillStyle = subtle
   ctx.font = `600 16px ${fontStack}`
-  ctx.fillText('aayahplay.com · Live Quran, Hadith, Sahabah & General Quizzes', rx, 584)
+  ctx.fillText('aayahplay.vercel.app · Live Quran, Hadith, Sahabah & General Quizzes', rx, 584)
 
   ctx.fillStyle = ink
   ctx.font = `700 16px ${fontStack}`

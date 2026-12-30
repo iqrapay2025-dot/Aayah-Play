@@ -1,10 +1,20 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { ImageResponse } from 'next/og'
 
 export const alt = 'aayahplay — Live Interactive Quran Quizzes'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
+function loadLogoDataUri(): string {
+  const logoPath = path.join(process.cwd(), 'public', 'brand', 'logo-light.png')
+  const base64 = fs.readFileSync(logoPath).toString('base64')
+  return `data:image/png;base64,${base64}`
+}
+
 export default function OpenGraphImage() {
+  const logoSrc = loadLogoDataUri()
+
   return new ImageResponse(
     (
       <div
@@ -20,11 +30,11 @@ export default function OpenGraphImage() {
         }}
       >
         {/* Multi-color brand bar */}
-        <div style={{ display: 'flex', width: '100%', height: '16px' }}>
-          <div style={{ flex: 1, backgroundColor: '#196CFF' }} />
-          <div style={{ flex: 1, backgroundColor: '#FF5A5F' }} />
-          <div style={{ flex: 1, backgroundColor: '#0F9D7A' }} />
-          <div style={{ flex: 1, backgroundColor: '#F5A623' }} />
+        <div style={{ display: 'flex', width: '100%', height: '14px' }}>
+          <div style={{ flex: 1, backgroundColor: '#3B66F5' }} />
+          <div style={{ flex: 1, backgroundColor: '#E85D75' }} />
+          <div style={{ flex: 1, backgroundColor: '#00A88F' }} />
+          <div style={{ flex: 1, backgroundColor: '#F4A62A' }} />
         </div>
 
         <div
@@ -33,16 +43,22 @@ export default function OpenGraphImage() {
             flex: 1,
             flexDirection: 'column',
             justifyContent: 'space-between',
-            padding: '64px 84px 72px',
+            padding: '60px 84px 72px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <img
+              src={logoSrc}
+              alt="aayahplay"
+              width={46}
+              height={66}
+            />
             <div
               style={{
                 display: 'flex',
                 fontSize: '42px',
-                fontWeight: 800,
-                letterSpacing: '-0.04em',
+                fontWeight: 400,
+                letterSpacing: '-0.02em',
               }}
             >
               <span style={{ color: '#101828' }}>aayah</span>
@@ -84,11 +100,11 @@ export default function OpenGraphImage() {
               color: '#101828',
             }}
           >
-            <span style={{ color: '#196CFF' }}>14 Quiz Modes</span>
+            <span style={{ color: '#3B66F5' }}>14 Quiz Modes</span>
             <span style={{ color: '#CBD5E1' }}>·</span>
-            <span style={{ color: '#0F9D7A' }}>Up to 200 Players</span>
+            <span style={{ color: '#00A88F' }}>Up to 200 Players</span>
             <span style={{ color: '#CBD5E1' }}>·</span>
-            <span style={{ color: '#FF5A5F' }}>No App Required</span>
+            <span style={{ color: '#E85D75' }}>No App Required</span>
           </div>
         </div>
       </div>

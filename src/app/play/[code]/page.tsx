@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { ArabicAwareText } from '@/components/ArabicAwareText'
 import { AvatarId, AvatarPicker, PlayerAvatar, getRandomAvatar } from '@/components/Avatars'
+import { BrandLoader } from '@/components/BrandLoader'
 import {
   FLAT_REACTIONS,
   FlatCheckIcon,
@@ -1621,9 +1622,7 @@ function PlayRoomInner() {
         )}
 
         {!notFound && hydrated && session && !view && (
-          <div className="mx-auto max-w-2xl rounded-2xl border border-[#E4E7EC] bg-white p-12 text-center">
-            <p className="text-sm font-bold text-[#196CFF]">Connecting to room…</p>
-          </div>
+          <BrandLoader fullScreen={false} label="Connecting to room…" />
         )}
 
         {/* ==================== 6-PHASE MENTIMETER ROOM ==================== */}
@@ -3741,13 +3740,7 @@ function PlayRoomInner() {
 
 export default function PlayRoomPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-sm font-bold text-[#196CFF]">
-          Loading room…
-        </div>
-      }
-    >
+    <Suspense fallback={<BrandLoader label="Loading room…" />}>
       <PlayRoomInner />
     </Suspense>
   )
