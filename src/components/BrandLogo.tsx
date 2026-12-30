@@ -38,13 +38,13 @@ export function BrandLogo({
           <img
             src="/brand/logo-light.png"
             alt="aayahplay logo"
-            className={`${markCls} dark:hidden`}
+            className={`${markCls} brand-logo-light`}
           />
           <img
             src="/brand/logo-dark.png"
             alt=""
             aria-hidden="true"
-            className={`hidden ${markCls} dark:block`}
+            className={`${markCls} brand-logo-dark`}
           />
         </>
       )}
@@ -53,10 +53,10 @@ export function BrandLogo({
         <span
           className={`leading-none font-normal tracking-[-0.02em] whitespace-nowrap ${TEXT_SIZE[size]}`}
         >
-          <span className={forceDark ? 'text-white' : 'text-[#101828] dark:text-[#F8FAFC]'}>
+          <span className={forceDark ? 'text-white' : 'brand-wordmark-aayah'}>
             aayah
           </span>
-          <span className={forceDark ? 'text-[#5D8BFF]' : 'text-[#196CFF] dark:text-[#5D8BFF]'}>
+          <span className={forceDark ? 'text-[#5D8BFF]' : 'brand-wordmark-play'}>
             play
           </span>
         </span>

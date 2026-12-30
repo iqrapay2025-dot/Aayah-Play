@@ -955,6 +955,39 @@ html.dark .bg-\[\#F5A623\]:hover {
 }
 
 
+/* Brand calligraphy logo light/dark switching tied directly to html.dark */
+.brand-logo-light {
+  display: block;
+}
+
+.brand-logo-dark {
+  display: none;
+}
+
+html.dark .brand-logo-light {
+  display: none;
+}
+
+html.dark .brand-logo-dark {
+  display: block;
+}
+
+.brand-wordmark-aayah {
+  color: #101828;
+}
+
+.brand-wordmark-play {
+  color: #196CFF;
+}
+
+html.dark .brand-wordmark-aayah {
+  color: #F8FAFC;
+}
+
+html.dark .brand-wordmark-play {
+  color: #5D8BFF;
+}
+
 /* Prevent accidental horizontal scroll across mobile/tablet while keeping sticky headers intact */
 html,
 body {
