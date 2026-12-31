@@ -190,6 +190,15 @@ export function SponsorClient() {
                   <span aria-hidden="true" className="btn-arrow">→</span>
                 </a>
               </div>
+              <p className="mt-4 text-xs font-medium text-[#D0D5DD] sm:text-sm">
+                Prefer email?{' '}
+                <a
+                  href="mailto:aayahplay@gmail.com?subject=aayahplay%20Sponsorship%20Inquiry"
+                  className="font-bold text-[#93C5FD] underline-offset-4 hover:underline"
+                >
+                  aayahplay@gmail.com
+                </a>
+              </p>
             </div>
           </section>
 

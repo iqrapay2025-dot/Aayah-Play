@@ -118,6 +118,12 @@ export function Footer() {
               <p className="mt-3 text-sm leading-relaxed text-[#475467]">
                 Up to 200 players per room. Free to host with no downloads required.
               </p>
+              <a
+                href="mailto:aayahplay@gmail.com"
+                className="mt-3 inline-block text-sm font-semibold text-[#196CFF] hover:underline"
+              >
+                aayahplay@gmail.com
+              </a>
             </div>
           </div>
         </div>

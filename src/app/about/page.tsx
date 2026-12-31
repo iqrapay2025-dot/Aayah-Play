@@ -69,16 +69,24 @@ export default function AboutPage() {
             <p className="mt-2 text-sm leading-relaxed text-[#475467]">
               Teachers, masjid organizers, and families: reach out to report a question issue, suggest a new quiz mode, or inquire about the upcoming Pro plan.
             </p>
-            <a
-              href={`https://wa.me/2348155956187?text=${encodeURIComponent(
-                'Assalaamualaykum Warahamatullah!\nMy name is _______________, i would like to give a feedback regarding aayahplay.'
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-slide mt-4 inline-flex items-center rounded-xl bg-[#0F9D7A] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0D8A6B]"
-            >
-              WhatsApp: +2348155956187
-            </a>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <a
+                href={`https://wa.me/2348155956187?text=${encodeURIComponent(
+                  'Assalaamualaykum Warahamatullah!\nMy name is _______________, i would like to give a feedback regarding aayahplay.'
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-slide inline-flex items-center rounded-full bg-[#0F9D7A] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0D8A6B]"
+              >
+                WhatsApp: +2348155956187
+              </a>
+              <a
+                href="mailto:aayahplay@gmail.com"
+                className="btn-slide inline-flex items-center rounded-full border border-[#D0D5DD] bg-[#FAF9F6] px-4 py-2.5 text-sm font-bold text-[#101828] hover:border-[#196CFF] hover:text-[#196CFF]"
+              >
+                Email: aayahplay@gmail.com
+              </a>
+            </div>
           </div>
         </div>
       </main>

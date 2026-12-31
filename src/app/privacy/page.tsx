@@ -73,6 +73,13 @@ export default function PrivacyPage() {
               >
                 WhatsApp (+2348155956187)
               </a>
+              {' '}or email us at{' '}
+              <a
+                href="mailto:aayahplay@gmail.com"
+                className="font-bold text-[#196CFF] hover:underline"
+              >
+                aayahplay@gmail.com
+              </a>
               , return to the{' '}
               <Link href="/" className="font-bold text-[#196CFF] hover:underline">
                 homepage
