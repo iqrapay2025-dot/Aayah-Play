@@ -10,6 +10,7 @@ import {
   HadithTopic,
   SahabahTopic,
   generateHadithQuestions,
+  generateRamadanFiqhQuestions,
   generateSahabahQuestions,
 } from '@/lib/game/islamic-studies'
 import { fetchVerifiedLiveAyahs } from '@/lib/game/quran-api'
@@ -30,6 +31,7 @@ const VALID_CATEGORIES = new Set<GeneratorCategory>([
   'all',
   'all-mixed',
   'islamic-studies',
+  'ramadan-fiqh',
   'juz-amma',
   'animals',
   'nature',
@@ -83,8 +85,8 @@ async function loadExternalSurahsIfRequested(source?: string | null): Promise<Su
 
 const RECENT_SERVED_KEY = 'quran:recent_served_keys'
 const RECENT_SERVED_TTL_SEC = 60 * 60 * 24 * 14 // 14 days
-const MAX_SERVER_RECENT_KEYS = 400
-const MAX_COMBINED_EXCLUDE = 1000
+const MAX_SERVER_RECENT_KEYS = 2000
+const MAX_COMBINED_EXCLUDE = 2500
 
 function sanitizeExcludeKeys(input: unknown): string[] {
   if (!Array.isArray(input)) return []
@@ -206,7 +208,9 @@ async function handleGenerate(
 
   if (mode === 'hadith') {
     const topic: HadithTopic =
-      category === 'hadith-character' || category === 'hadith-worship'
+      category === 'hadith-character' ||
+      category === 'hadith-worship' ||
+      category === 'ramadan-fiqh'
         ? category
         : 'hadith-all'
     const questions = generateHadithQuestions({ count, topic, excludeKeys: mergedExclude })
@@ -257,6 +261,30 @@ async function handleGenerate(
       mode,
       questionKeys,
       questions,
+    })
+  }
+
+  if (mode === 'mixed' && category === 'ramadan-fiqh') {
+    const list = generateRamadanFiqhQuestions({ count, excludeKeys: mergedExclude })
+    const questionKeys = list
+      .map(q => q.key)
+      .filter((k): k is string => typeof k === 'string' && k.length > 0)
+    captureServerEvent('deck_generated', 'generator', {
+      count,
+      category,
+      mode,
+      excluded_count: mergedExclude.length,
+    })
+    void recordDeckGenerated({ mode, category, count })
+    void recordServerRecentKeys(questionKeys)
+    return Response.json({
+      totalSurahs: SURAHS.length,
+      totalModes: ALL_QUIZ_TYPES.length,
+      totalCombinations: 12000,
+      category,
+      mode,
+      questionKeys,
+      questions: list,
     })
   }
 

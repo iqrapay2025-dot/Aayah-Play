@@ -1,3 +1,13 @@
+import {
+  EXTRA_AYAH_ENTRIES,
+  EXTRA_MULTI_ICON_COMBOS,
+  EXTRA_PROPHET_STORIES,
+} from '@/lib/game/banks/quran-extra'
+import {
+  EXTRA_AYAH_ENTRIES_P2,
+  EXTRA_PROPHET_STORIES_P2,
+} from '@/lib/game/banks/quran-p2'
+
 export type MultiIconCombo = {
   surahNumber: number
   surahName: string
@@ -59,6 +69,7 @@ export const MULTI_ICON_COMBOS: MultiIconCombo[] = [
   { surahNumber: 55, surahName: 'Ar-Rahman', clues: ['🌸', '🌊', '🍇'], hint: 'Which favors of your Lord will you deny?' },
   { surahNumber: 67, surahName: 'Al-Mulk', clues: ['👑', '🌌', '⭐'], hint: 'Blessed is He in whose hand is dominion' },
   { surahNumber: 53, surahName: 'An-Najm', clues: ['⭐', '🌌', '🌳'], hint: 'By the star when it descends' },
+  ...EXTRA_MULTI_ICON_COMBOS,
 ]
 
 export const AYAH_BANK: AyahEntry[] = [
@@ -362,6 +373,8 @@ export const AYAH_BANK: AyahEntry[] = [
       'Allah, the Eternal Refuge.',
     ],
   },
+  ...EXTRA_AYAH_ENTRIES,
+  ...EXTRA_AYAH_ENTRIES_P2,
 ]
 
 export const PROPHET_STORIES: ProphetStoryEntry[] = [
@@ -463,4 +476,6 @@ export const PROPHET_STORIES: ProphetStoryEntry[] = [
     prompt: 'Which Surah preserves a wise father’s timeless advice to his son about gratitude, prayer, and humility?',
     explanation: 'Surah Luqman (31) shares ten core pieces of wisdom given to Luqman’s son.',
   },
+  ...EXTRA_PROPHET_STORIES,
+  ...EXTRA_PROPHET_STORIES_P2,
 ]

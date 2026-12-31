@@ -217,6 +217,7 @@ const HADITH_CATEGORIES: { value: GeneratorCategory; label: string; desc: string
   { value: 'hadith-all', label: 'All Sahih Hadith', desc: 'Bukhari & Muslim' },
   { value: 'hadith-character', label: 'Character & Manners', desc: 'Adab, family & speech' },
   { value: 'hadith-worship', label: 'Faith & Worship', desc: 'Pillars, prayer & hearts' },
+  { value: 'ramadan-fiqh', label: 'Ramadan & Fiqh', desc: 'Fasting, Salah, Zakah & Hajj' },
 ]
 
 const SAHABAH_CATEGORIES: { value: GeneratorCategory; label: string; desc: string }[] = [
@@ -237,6 +238,7 @@ const MIXED_CATEGORIES: { value: GeneratorCategory; label: string; desc: string 
   { value: 'all', label: 'Quran Only (All 114)', desc: 'Pure Quran modes' },
   { value: 'juz-amma', label: 'Juz Amma (Juz 30)', desc: 'Short Surahs' },
   { value: 'islamic-studies', label: 'Hadith & Sahabah', desc: 'Bukhari, Muslim & Companions' },
+  { value: 'ramadan-fiqh', label: 'Ramadan & Fiqh', desc: 'Fasting, Salah, Zakah & Hajj' },
   { value: 'general-all', label: 'Math, English & 2026', desc: 'General Knowledge mix' },
   { value: 'animals', label: 'Animals & Creatures', desc: 'Themed Surahs' },
   { value: 'nature', label: 'Nature & Cosmos', desc: 'Sun, moon & earth' },
@@ -505,6 +507,7 @@ export function CreateQuizClient() {
     } else if (
       category === 'all-mixed' ||
       category === 'islamic-studies' ||
+      category === 'ramadan-fiqh' ||
       category.startsWith('general-') ||
       category.startsWith('hadith-') ||
       category.startsWith('sahabah-')

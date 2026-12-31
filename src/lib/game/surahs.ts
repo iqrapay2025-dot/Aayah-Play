@@ -1,4 +1,4 @@
-import { AYAH_BANK, AyahEntry, MULTI_ICON_COMBOS, PROPHET_STORIES } from '@/lib/game/ayah-bank'
+import { AYAH_BANK, type AyahEntry, MULTI_ICON_COMBOS, PROPHET_STORIES } from '@/lib/game/ayah-bank'
 
 export type Revelation = 'Makki' | 'Madani'
 
@@ -254,6 +254,7 @@ export type GeneratorCategory =
   | 'all'
   | 'all-mixed'
   | 'islamic-studies'
+  | 'ramadan-fiqh'
   | 'juz-amma'
   | 'animals'
   | 'nature'

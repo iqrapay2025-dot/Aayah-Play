@@ -1,9 +1,16 @@
-import { QuizQuestion } from '@/lib/game/surahs'
+import { HADITH_EXTRA } from '@/lib/game/banks/hadith-extra'
+import { HADITH_P2 } from '@/lib/game/banks/hadith-p2'
+import { RAMADAN_FIQH_BANK } from '@/lib/game/banks/ramadan-fiqh'
+import { SAHABAH_EXTRA } from '@/lib/game/banks/sahabah-extra'
+import { SAHABAH_P2 } from '@/lib/game/banks/sahabah-p2'
+import type { QuizQuestion } from '@/lib/game/surahs'
 
-export type HadithTopic = 'hadith-all' | 'hadith-character' | 'hadith-worship'
+export { RAMADAN_FIQH_BANK }
+
+export type HadithTopic = 'hadith-all' | 'hadith-character' | 'hadith-worship' | 'ramadan-fiqh'
 export type SahabahTopic = 'sahabah-all' | 'sahabah-caliphs' | 'sahabah-heroes'
 
-type StudyEntry = {
+export type StudyEntry = {
   key: string
   topic: string
   prompt: string
@@ -298,6 +305,9 @@ export const HADITH_BANK: StudyEntry[] = [
     explanation:
       'Evidence: Sahih al-Bukhari #528 & Sahih Muslim #667 — Just as bathing five times daily leaves no dirt, the five prayers erase minor sins.',
   },
+  ...HADITH_EXTRA,
+  ...RAMADAN_FIQH_BANK,
+  ...HADITH_P2,
 ]
 
 export const SAHABAH_BANK: StudyEntry[] = [
@@ -521,6 +531,8 @@ export const SAHABAH_BANK: StudyEntry[] = [
     explanation:
       'Evidence: Sahih al-Bukhari #3624 — Fatimah (RA) was given glad tidings of being the foremost lady among the people of Paradise.',
   },
+  ...SAHABAH_EXTRA,
+  ...SAHABAH_P2,
 ]
 
 function buildFromBank(
@@ -559,6 +571,16 @@ function buildFromBank(
   return out
 }
 
+export function generateRamadanFiqhQuestions({
+  count = 10,
+  excludeKeys = [],
+}: {
+  count?: number
+  excludeKeys?: string[]
+}): QuizQuestion[] {
+  return buildFromBank(RAMADAN_FIQH_BANK, 'hadith', 'scroll', count, 'hadith-all', excludeKeys)
+}
+
 export function generateHadithQuestions({
   count = 10,
   topic = 'hadith-all',
@@ -568,6 +590,9 @@ export function generateHadithQuestions({
   topic?: HadithTopic
   excludeKeys?: string[]
 }): QuizQuestion[] {
+  if (topic === 'ramadan-fiqh') {
+    return generateRamadanFiqhQuestions({ count, excludeKeys })
+  }
   return buildFromBank(HADITH_BANK, 'hadith', 'scroll', count, topic, excludeKeys)
 }
 

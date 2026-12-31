@@ -158,6 +158,7 @@ function getLobbyCategories(mode: GeneratorMode): { value: GeneratorCategory; la
       { value: 'all', label: 'Quran Only (114)' },
       { value: 'juz-amma', label: 'Juz Amma (Juz 30)' },
       { value: 'islamic-studies', label: 'Hadith & Sahabah' },
+      { value: 'ramadan-fiqh', label: 'Ramadan & Fiqh' },
       { value: 'general-all', label: 'Math, Eng & 2026' },
       { value: 'animals', label: 'Animals' },
       { value: 'nature', label: 'Nature' },
@@ -171,6 +172,7 @@ function getLobbyCategories(mode: GeneratorMode): { value: GeneratorCategory; la
       { value: 'hadith-all', label: 'All Sahih Hadith' },
       { value: 'hadith-character', label: 'Character & Manners' },
       { value: 'hadith-worship', label: 'Faith & Worship' },
+      { value: 'ramadan-fiqh', label: 'Ramadan & Fiqh' },
     ]
   }
   if (mode === 'sahabah') {

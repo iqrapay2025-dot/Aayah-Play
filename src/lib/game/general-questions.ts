@@ -1,5 +1,7 @@
+import { EXTRA_AFFAIRS_BANK, EXTRA_ENGLISH_BANK } from '@/lib/game/banks/general-extra'
+import { EXTRA_AFFAIRS_BANK_P2, EXTRA_ENGLISH_BANK_P2 } from '@/lib/game/banks/general-p2'
 import { getStore } from '@/lib/game/store'
-import { QuizQuestion } from '@/lib/game/surahs'
+import type { QuizQuestion } from '@/lib/game/surahs'
 
 export const CURRENT_AFFAIRS_YEAR = 2026
 
@@ -9,7 +11,7 @@ export type GeneralTopic =
   | 'general-english'
   | 'general-affairs'
 
-type CuratedEntry = {
+export type CuratedEntry = {
   key: string
   prompt: string
   hint?: string
@@ -55,7 +57,7 @@ function makeNumericOptions(correct: number, spreads: number[]): string[] {
 }
 
 function buildMathQuestion(seedIdx: number): QuizQuestion {
-  const variant = (seedIdx + Math.floor(Math.random() * 8)) % 8
+  const variant = (seedIdx + Math.floor(Math.random() * 14)) % 14
 
   if (variant === 0) {
     const a = 14 + Math.floor(Math.random() * 65)
@@ -185,23 +187,131 @@ function buildMathQuestion(seedIdx: number): QuizQuestion {
     }
   }
 
-  const price = 4 + Math.floor(Math.random() * 9)
-  const qty = 3 + Math.floor(Math.random() * 7)
-  const total = price * qty
-  const options = makeNumericOptions(total, [-price, -2, 2, price, 5, 10])
+  if (variant === 7) {
+    const price = 4 + Math.floor(Math.random() * 9)
+    const qty = 3 + Math.floor(Math.random() * 7)
+    const total = price * qty
+    const options = makeNumericOptions(total, [-price, -2, 2, price, 5, 10])
+    return {
+      key: `general:math:word:${price}:${qty}`,
+      type: 'general',
+      clue: 'scale',
+      prompt: `A notebook costs $${price}. How much do ${qty} notebooks cost?`,
+      hint: 'Simple Math · Everyday problem',
+      options: options.map(o => `$${o}`),
+      answer: options.indexOf(String(total)),
+      explanation: `${qty} × $${price} = $${total}.`,
+    }
+  }
+
+  if (variant === 8) {
+    const root = 4 + Math.floor(Math.random() * 12)
+    const square = root * root
+    const options = makeNumericOptions(root, [-3, -2, -1, 1, 2, 3, 4])
+    return {
+      key: `general:math:sqrt:${square}`,
+      type: 'general',
+      clue: 'scale',
+      prompt: `What is √${square} (the square root of ${square})?`,
+      hint: 'Math · Square roots',
+      options,
+      answer: options.indexOf(String(root)),
+      explanation: `${root} × ${root} = ${square}, so √${square} = ${root}.`,
+    }
+  }
+
+  if (variant === 9) {
+    const x = 3 + Math.floor(Math.random() * 14)
+    const coeff = 2 + Math.floor(Math.random() * 5)
+    const offset = 3 + Math.floor(Math.random() * 12)
+    const rhs = coeff * x + offset
+    const options = makeNumericOptions(x, [-3, -2, -1, 1, 2, 3, 5])
+    return {
+      key: `general:math:alg:${coeff}:${offset}:${rhs}`,
+      type: 'general',
+      clue: 'scale',
+      prompt: `Solve for x: ${coeff}x + ${offset} = ${rhs}`,
+      hint: 'Math · Linear equations',
+      options,
+      answer: options.indexOf(String(x)),
+      explanation: `Subtract ${offset} to get ${coeff}x = ${rhs - offset}, then divide by ${coeff} → x = ${x}.`,
+    }
+  }
+
+  if (variant === 10) {
+    const start = 2 + Math.floor(Math.random() * 12)
+    const step = 3 + Math.floor(Math.random() * 7)
+    const terms = [start, start + step, start + step * 2, start + step * 3]
+    const ans = start + step * 4
+    const options = makeNumericOptions(ans, [-step, -2, -1, 2, 4, step])
+    return {
+      key: `general:math:seq:${start}:${step}`,
+      type: 'general',
+      clue: 'scale',
+      prompt: `What comes next in the sequence: ${terms.join(', ')}, ___?`,
+      hint: 'Math · Number patterns',
+      options,
+      answer: options.indexOf(String(ans)),
+      explanation: `Each number increases by +${step}: ${terms[3]} + ${step} = ${ans}.`,
+    }
+  }
+
+  if (variant === 11) {
+    const avg = 8 + Math.floor(Math.random() * 18)
+    const d1 = 1 + Math.floor(Math.random() * 5)
+    const d2 = 2 + Math.floor(Math.random() * 6)
+    const a = avg - d1
+    const b = avg + d1 - d2
+    const c = avg + d2
+    const options = makeNumericOptions(avg, [-4, -2, -1, 1, 2, 3, 5])
+    return {
+      key: `general:math:avg:${a}:${b}:${c}`,
+      type: 'general',
+      clue: 'scale',
+      prompt: `What is the average (mean) of ${a}, ${b}, and ${c}?`,
+      hint: 'Math · Averages',
+      options,
+      answer: options.indexOf(String(avg)),
+      explanation: `(${a} + ${b} + ${c}) ÷ 3 = ${a + b + c} ÷ 3 = ${avg}.`,
+    }
+  }
+
+  if (variant === 12) {
+    const partA = 2 + Math.floor(Math.random() * 4)
+    const partB = 3 + Math.floor(Math.random() * 4)
+    const unit = 3 + Math.floor(Math.random() * 8)
+    const total = (partA + partB) * unit
+    const ans = partA * unit
+    const options = makeNumericOptions(ans, [-unit, -4, -2, 2, 4, unit, 8])
+    return {
+      key: `general:math:ratio:${partA}:${partB}:${total}`,
+      type: 'general',
+      clue: 'scale',
+      prompt: `${total} dates are shared in the ratio ${partA}:${partB}. What is the first share?`,
+      hint: 'Math · Ratios',
+      options,
+      answer: options.indexOf(String(ans)),
+      explanation: `Total parts = ${partA} + ${partB} = ${partA + partB}. One part = ${total} ÷ ${partA + partB} = ${unit}, so ${partA} × ${unit} = ${ans}.`,
+    }
+  }
+
+  const speed = [30, 40, 50, 60, 70, 80][Math.floor(Math.random() * 6)]
+  const hours = 2 + Math.floor(Math.random() * 4)
+  const distance = speed * hours
+  const options = makeNumericOptions(distance, [-speed, -20, -10, 10, 20, speed])
   return {
-    key: `general:math:word:${price}:${qty}`,
+    key: `general:math:dist:${speed}:${hours}`,
     type: 'general',
     clue: 'scale',
-    prompt: `A notebook costs $${price}. How much do ${qty} notebooks cost?`,
-    hint: 'Simple Math · Everyday problem',
-    options: options.map(o => `$${o}`),
-    answer: options.indexOf(String(total)),
-    explanation: `${qty} × $${price} = $${total}.`,
+    prompt: `A car drives at ${speed} km/h for ${hours} hours. How far does it travel?`,
+    hint: 'Math · Speed & distance',
+    options: options.map(o => `${o} km`),
+    answer: options.indexOf(String(distance)),
+    explanation: `Distance = Speed × Time = ${speed} × ${hours} = ${distance} km.`,
   }
 }
 
-const ENGLISH_BANK: CuratedEntry[] = [
+export const ENGLISH_BANK: CuratedEntry[] = [
   {
     key: 'general:english:syn-abundant',
     prompt: 'Which word is a synonym for "abundant"?',
@@ -404,9 +514,11 @@ const ENGLISH_BANK: CuratedEntry[] = [
     answer: 1,
     explanation: '"Shrink" means to become smaller, the opposite of expand.',
   },
+  ...EXTRA_ENGLISH_BANK,
+  ...EXTRA_ENGLISH_BANK_P2,
 ]
 
-const CURRENT_AFFAIRS_BANK: CuratedEntry[] = [
+export const CURRENT_AFFAIRS_BANK: CuratedEntry[] = [
   {
     key: 'general:affairs:2026-wc-hosts',
     year: 2026,
@@ -638,6 +750,8 @@ const CURRENT_AFFAIRS_BANK: CuratedEntry[] = [
     answer: 1,
     explanation: 'The OIC General Secretariat is based in Jeddah, Saudi Arabia.',
   },
+  ...EXTRA_AFFAIRS_BANK,
+  ...EXTRA_AFFAIRS_BANK_P2,
 ]
 
 function entryToQuestion(entry: CuratedEntry): QuizQuestion {
