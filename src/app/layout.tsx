@@ -4,9 +4,11 @@ import { Plus_Jakarta_Sans, Scheherazade_New } from 'next/font/google'
 import { PageViewTracker } from '@/components/PageViewTracker'
 import { PostHogProvider } from '@/components/PostHogProvider'
 import { ScrollToTop } from '@/components/ScrollToTop'
+import { SITE_BRAND, SITE_EMAIL, SITE_NAME, SITE_URL } from '@/lib/seo'
 import './globals.css'
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -23,23 +25,33 @@ const scheherazadeNew = Scheherazade_New({
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_BRAND,
   title: {
-    default: 'Aayah Play — Live Interactive Quran Quizzes',
-    template: '%s | Aayah Play',
+    default: 'aayahplay (Aayah Play) — Live Interactive Quran & Islamic Quizzes',
+    template: '%s | aayahplay',
   },
   description:
-    'Turn Quran learning into live interactive quizzes for classrooms, study circles, and family nights. Play 14 quiz modes — Quran, Sahih Hadith, Sahabah, and General Quiz — in 1v1, 2v2, or Open rooms up to 200 players.',
+    'aayahplay (Aayah Play) turns Quran and Islamic learning into live interactive quizzes for classrooms, halaqahs, and family nights. Play 14 quiz modes — Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah, and General Knowledge — up to 200 players, no sign-up required.',
   keywords: [
+    'aayahplay',
     'Aayah Play',
-    'Surah trivia',
+    'AayahPlay',
+    'aayah play',
     'Quran quiz game',
-    'live multiplayer quiz',
+    'Islamic quiz platform',
+    'Ramadan quiz',
+    'Fiqh quiz',
+    'Sahih Hadith quiz',
+    'Sahabah quiz',
+    'Surah trivia',
+    'live multiplayer Islamic quiz',
     'Islamic classroom quiz',
     'interactive Surah quiz',
   ],
-  authors: [{ name: 'Aayah Play' }],
-  creator: 'Aayah Play',
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_BRAND,
+  publisher: SITE_NAME,
   alternates: {
     canonical: '/',
   },
@@ -47,17 +59,24 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     url: '/',
-    siteName: 'Aayah Play',
-    title: 'Aayah Play — Live Interactive Quran Quizzes',
+    siteName: SITE_BRAND,
+    title: 'aayahplay (Aayah Play) — Live Interactive Quran & Islamic Quizzes',
     description:
-      'Turn Quran learning into live interactive quizzes with 14 modes (Quran, Sahih Hadith, Sahabah & General Quiz), 1v1/2v2/Open rooms, Host Also Plays, room chat, and full animated leaderboards.',
+      'Play live interactive Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah, and General Knowledge quizzes on aayahplay. Host 1v1, 2v2, or Open rooms up to 200 players with no sign-up needed.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Aayah Play — Live Interactive Quran Quizzes',
+    title: 'aayahplay (Aayah Play) — Live Interactive Quran & Islamic Quizzes',
     description:
-      'Play 14 live quiz modes across Quran, Sahih Hadith, Sahabah & General Quiz. Up to 200 players, 1v1/2v2 duels, no app download required.',
+      'Join aayahplay for 14 live quiz modes across Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah & General Knowledge. Up to 200 players, no app download required.',
   },
+  verification:
+    googleVerification || bingVerification
+      ? {
+          google: googleVerification || undefined,
+          other: bingVerification ? { 'msvalidate.01': bingVerification } : undefined,
+        }
+      : undefined,
   robots: {
     index: true,
     follow: true,
@@ -70,20 +89,50 @@ export const metadata: Metadata = {
   },
 }
 
-const webAppJsonLd = {
+const structuredDataJsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'WebApplication',
-  name: 'Aayah Play',
-  url: siteUrl,
-  applicationCategory: 'EducationalApplication',
-  operatingSystem: 'Web',
-  description:
-    'Turn Quran learning into live interactive quizzes with 14 modes (Quran, Sahih Hadith, Sahabah & General Quiz), 1v1/2v2/Open rooms, lobby chat, and full animated leaderboards.',
-  offers: {
-    '@type': 'Offer',
-    price: '0',
-    priceCurrency: 'USD',
-  },
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: SITE_BRAND,
+      alternateName: [SITE_NAME, 'AayahPlay', 'aayah play'],
+      description:
+        'Live interactive Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah, and General Knowledge quiz platform.',
+      inLanguage: 'en',
+    },
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: SITE_NAME,
+      alternateName: [SITE_BRAND, 'AayahPlay'],
+      url: SITE_URL,
+      logo: `${SITE_URL}/brand/logo-light.png`,
+      email: SITE_EMAIL,
+      founder: {
+        '@type': 'Person',
+        name: 'Muhammad Jumah',
+      },
+    },
+    {
+      '@type': 'WebApplication',
+      '@id': `${SITE_URL}/#webapp`,
+      name: SITE_NAME,
+      alternateName: [SITE_BRAND, 'AayahPlay'],
+      url: SITE_URL,
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Web',
+      description:
+        'Turn Quran and Islamic learning into live interactive quizzes across Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah & General Knowledge in 1v1, 2v2, or Open rooms up to 200 players.',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      publisher: { '@id': `${SITE_URL}/#organization` },
+    },
+  ],
 }
 
 const themeInitScript = `
@@ -106,7 +155,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(webAppJsonLd).replace(/</g, '\\u003c'),
+            __html: JSON.stringify(structuredDataJsonLd).replace(/</g, '\\u003c'),
           }}
         />
         <PostHogProvider>
