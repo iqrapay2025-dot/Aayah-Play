@@ -2097,7 +2097,7 @@ function PlayRoomInner() {
                       >
                         <FlatUsersIcon className="h-3.5 w-3.5 opacity-80" />
                         <span>
-                          {playerCount} / {view.settings.maxPlayers ?? 200}
+                          {playerCount} / {view.settings.maxPlayers ?? 1000}
                         </span>
                       </span>
                     </div>
@@ -2112,7 +2112,7 @@ function PlayRoomInner() {
                       >
                         <FlatUsersIcon className="h-3.5 w-3.5 opacity-80" />
                         <span>
-                          {playerCount} / {view.settings.maxPlayers ?? 200}
+                          {playerCount} / {view.settings.maxPlayers ?? 1000}
                         </span>
                       </span>
 
@@ -2143,13 +2143,13 @@ function PlayRoomInner() {
                 {/* Host Room Settings — Mentimeter Inspector Card (hidden in fullscreen) */}
                 {session.host && !isFullscreen && (() => {
                   const activeFormatLabel =
-                    (view.settings.maxPlayers ?? 200) === 2 && !view.settings.teamMode
+                    (view.settings.maxPlayers ?? 1000) === 2 && !view.settings.teamMode
                       ? '1v1'
-                      : (view.settings.maxPlayers ?? 200) === 4 && view.settings.teamMode
+                      : (view.settings.maxPlayers ?? 1000) === 4 && view.settings.teamMode
                         ? '2v2'
-                        : (view.settings.maxPlayers ?? 200) === 6 && view.settings.teamMode
+                        : (view.settings.maxPlayers ?? 1000) === 6 && view.settings.teamMode
                           ? '3v3'
-                          : (view.settings.maxPlayers ?? 200) === 8 && view.settings.teamMode
+                          : (view.settings.maxPlayers ?? 1000) === 8 && view.settings.teamMode
                             ? '4v4'
                             : view.settings.teamMode
                               ? `${view.settings.teamCount ?? 2} Teams`
@@ -2164,11 +2164,11 @@ function PlayRoomInner() {
                   const dividerCls = theme.isDark ? 'border-white/12' : 'border-[#E5E7EB]'
                   const labelCls = theme.isDark ? 'text-[#94A3B8]' : 'text-[#667085]'
                   const capacityText =
-                    (view.settings.maxPlayers ?? 200) === 200
-                      ? 'Up to 200 players'
-                      : (view.settings.maxPlayers ?? 200) === 2
+                    (view.settings.maxPlayers ?? 1000) >= 1000
+                      ? 'Up to 1,000 players'
+                      : (view.settings.maxPlayers ?? 1000) === 2
                         ? '1v1 duel · 2 players'
-                        : `${(view.settings.maxPlayers ?? 200) / 2}v${(view.settings.maxPlayers ?? 200) / 2} · ${view.settings.maxPlayers} players`
+                        : `${(view.settings.maxPlayers ?? 1000) / 2}v${(view.settings.maxPlayers ?? 1000) / 2} · ${view.settings.maxPlayers} players`
 
                   return (
                     <section
@@ -2291,14 +2291,14 @@ function PlayRoomInner() {
                               </div>
                               <div className={`grid grid-cols-5 gap-0.5 rounded-lg p-1 ${trackCls}`}>
                                 {([
-                                  { label: 'Open', maxPlayers: 200, teamMode: false, teamCount: 2 },
+                                  { label: 'Open', maxPlayers: 1000, teamMode: false, teamCount: 2 },
                                   { label: '1v1', maxPlayers: 2, teamMode: false, teamCount: 2 },
                                   { label: '2v2', maxPlayers: 4, teamMode: true, teamCount: 2 },
                                   { label: '3v3', maxPlayers: 6, teamMode: true, teamCount: 2 },
                                   { label: '4v4', maxPlayers: 8, teamMode: true, teamCount: 2 },
                                 ] as const).map(fmt => {
                                   const active =
-                                    (view.settings.maxPlayers ?? 200) === fmt.maxPlayers &&
+                                    (view.settings.maxPlayers ?? 1000) === fmt.maxPlayers &&
                                     view.settings.teamMode === fmt.teamMode
                                   return (
                                     <button

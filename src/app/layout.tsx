@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     template: '%s | aayahplay',
   },
   description:
-    'aayahplay (Aayah Play) turns Quran and Islamic learning into live interactive quizzes for classrooms, halaqahs, and family nights. Play 14 quiz modes — Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah, and General Knowledge — up to 200 players, no sign-up required.',
+    'aayahplay (Aayah Play) turns Quran and Islamic learning into live interactive quizzes for classrooms, halaqahs, and family nights. Play 14 quiz modes — Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah, and General Knowledge — up to 1,000 players, no sign-up required.',
   keywords: [
     'aayahplay',
     'Aayah Play',
@@ -62,13 +62,13 @@ export const metadata: Metadata = {
     siteName: SITE_BRAND,
     title: 'aayahplay (Aayah Play) — Live Interactive Quran & Islamic Quizzes',
     description:
-      'Play live interactive Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah, and General Knowledge quizzes on aayahplay. Host 1v1, 2v2, or Open rooms up to 200 players with no sign-up needed.',
+      'Play live interactive Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah, and General Knowledge quizzes on aayahplay. Host 1v1, 2v2, or Open rooms up to 1,000 players with no sign-up needed.',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'aayahplay (Aayah Play) — Live Interactive Quran & Islamic Quizzes',
     description:
-      'Join aayahplay for 14 live quiz modes across Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah & General Knowledge. Up to 200 players, no app download required.',
+      'Join aayahplay for 14 live quiz modes across Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah & General Knowledge. Up to 1,000 players, no app download required.',
   },
   verification:
     googleVerification || bingVerification
@@ -124,7 +124,7 @@ const structuredDataJsonLd = {
       applicationCategory: 'EducationalApplication',
       operatingSystem: 'Web',
       description:
-        'Turn Quran and Islamic learning into live interactive quizzes across Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah & General Knowledge in 1v1, 2v2, or Open rooms up to 200 players.',
+        'Turn Quran and Islamic learning into live interactive quizzes across Quran, Ramadan & Fiqh, Sahih Hadith, Sahabah & General Knowledge in 1v1, 2v2, or Open rooms up to 1,000 players.',
       offers: {
         '@type': 'Offer',
         price: '0',

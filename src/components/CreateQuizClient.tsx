@@ -248,7 +248,7 @@ const MIXED_CATEGORIES: { value: GeneratorCategory; label: string; desc: string 
 ]
 
 const MATCH_FORMATS = [
-  { label: 'Open', maxPlayers: 200, teamMode: false, teamCount: 2 },
+  { label: 'Open', maxPlayers: 1000, teamMode: false, teamCount: 2 },
   { label: '1v1', maxPlayers: 2, teamMode: false, teamCount: 2 },
   { label: '2v2', maxPlayers: 4, teamMode: true, teamCount: 2 },
   { label: '3v3', maxPlayers: 6, teamMode: true, teamCount: 2 },
@@ -441,7 +441,7 @@ export function CreateQuizClient() {
     leaderboardSeconds: 10,
     teamMode: false,
     teamCount: 2,
-    maxPlayers: 200,
+    maxPlayers: 1000,
     allowLateJoin: true,
     autoAdvance: true,
     hideResults: false,
@@ -593,8 +593,8 @@ export function CreateQuizClient() {
   }
 
   const capacityCaption =
-    settings.maxPlayers === 200
-      ? 'Up to 200 players'
+    settings.maxPlayers >= 1000
+      ? 'Up to 1,000 players'
       : settings.maxPlayers === 2
         ? '1v1 duel · 2 players'
         : `${settings.maxPlayers / 2}v${settings.maxPlayers / 2} · ${settings.maxPlayers} players`

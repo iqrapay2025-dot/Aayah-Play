@@ -93,8 +93,9 @@ const TTL = 7200
 const COUNTDOWN_MS = 3000
 const REVEAL_AUTO_SEC = 6
 const GRACE_SECONDS = 10
-const ROOM_CACHE_TTL_MS = 1000
+const ROOM_CACHE_TTL_MS = 1500
 const MAX_CACHE_ENTRIES = 200
+const MAX_ROOM_PLAYERS = 1000
 
 type RoomSnapshot = {
   at: number
@@ -139,7 +140,7 @@ const DEFAULT_SETTINGS: RoomSettings = {
   showLeaderboard: true,
   teamMode: false,
   teamCount: 2,
-  maxPlayers: 200,
+  maxPlayers: MAX_ROOM_PLAYERS,
   allowLateJoin: true,
   theme: 'alabaster',
   hideResults: false,
@@ -167,10 +168,10 @@ const clampTeamCount = (raw: unknown, fallback = 2): number => {
   return Math.min(TEAMS.length, n)
 }
 
-const clampMaxPlayers = (raw: unknown, fallback = 200): number => {
+const clampMaxPlayers = (raw: unknown, fallback = MAX_ROOM_PLAYERS): number => {
   const n = Math.floor(Number(raw))
   if (!Number.isFinite(n) || n < 2) return fallback
-  return Math.min(200, n)
+  return Math.min(MAX_ROOM_PLAYERS, n)
 }
 
 const questionKeyOf = (q: QuizQuestion | undefined): string | null => {
@@ -245,7 +246,7 @@ const getRoomSettings = (room: Room): RoomSettings => ({
   showLeaderboard: room.settings?.showLeaderboard !== false,
   teamMode: room.settings?.teamMode === true,
   teamCount: clampTeamCount(room.settings?.teamCount, 2),
-  maxPlayers: clampMaxPlayers(room.settings?.maxPlayers, 200),
+  maxPlayers: clampMaxPlayers(room.settings?.maxPlayers, MAX_ROOM_PLAYERS),
   allowLateJoin: room.settings?.allowLateJoin !== false,
   theme: isValidTheme(room.settings?.theme) ? room.settings.theme : 'alabaster',
   hideResults: room.settings?.hideResults === true,
@@ -952,7 +953,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'react') {
-    const rl = await checkRateLimit(req, 'game_react', 200, 60)
+    const rl = await checkRateLimit(req, 'game_react', 600, 60)
     if (!rl.allowed) return bad('Slow down with reactions for a moment.', 429)
 
     const normalizedEmoji = VALID_REACTIONS.get(String(b.emoji ?? '').trim())
@@ -968,7 +969,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'join') {
-    const rl = await checkRateLimit(req, 'game_join', 250, 600)
+    const rl = await checkRateLimit(req, 'game_join', 1200, 600)
     if (!rl.allowed) return bad('Too many join attempts. Please wait briefly.', 429)
 
     if (room.closed) return bad('This session has been ended by the host', 410)
@@ -1051,7 +1052,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'leave') {
-    const rl = await checkRateLimit(req, 'game_join', 250, 600)
+    const rl = await checkRateLimit(req, 'game_join', 1200, 600)
     if (!rl.allowed) return bad('Too many requests. Please wait briefly.', 429)
     const targetId = String(b.id ?? '').trim()
     if (!targetId) return bad('Missing player id')
@@ -1122,7 +1123,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'chat') {
-    const rl = await checkRateLimit(req, 'game_chat', 120, 60)
+    const rl = await checkRateLimit(req, 'game_chat', 300, 60)
     if (!rl.allowed) return bad('Slow down with chat messages for a moment.', 429)
     if (room.closed) return bad('This session has been ended.', 410)
     const timing = computeTiming(room, settings, roomQuestions, Date.now())
@@ -1588,7 +1589,7 @@ export async function POST(req: Request) {
   }
 
   if (b.action === 'answer') {
-    const rl = await checkRateLimit(req, 'game_answer', 250, 60)
+    const rl = await checkRateLimit(req, 'game_answer', 1500, 60)
     if (!rl.allowed) return bad('Too many answer attempts. Please wait briefly.', 429)
     const q = roomQuestions[room.q]
     const now = Date.now()

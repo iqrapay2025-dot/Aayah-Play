@@ -116,7 +116,7 @@ export function Footer() {
                 Sessions
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-[#475467]">
-                Up to 200 players per room. Free to host with no downloads required.
+                Up to 1,000 players per room. Free to host with no downloads required.
               </p>
               <a
                 href="mailto:aayahplay@gmail.com"

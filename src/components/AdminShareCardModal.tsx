@@ -285,7 +285,7 @@ function drawTopModesPanel(
     const highlights = [
       { label: 'Verified built-in question bank', value: '1,050+', color: '#3B66F5' },
       { label: 'Interactive live quiz formats', value: '14 modes', color: '#00A88F' },
-      { label: 'Live room player capacity', value: 'Up to 200', color: '#E85D75' },
+      { label: 'Live room player capacity', value: 'Up to 1,000', color: '#E85D75' },
     ]
     const rowStart = y + py + 32
     const rowGap = Math.max(24, (h - py * 2 - 34) / 3)
