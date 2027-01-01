@@ -9,6 +9,7 @@ import { FlatCheckIcon, FlatClueIcon } from '@/components/FlatIcons'
 import { MentimeterSwitch } from '@/components/MentimeterSwitch'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { trackEvent } from '@/lib/analytics/client'
+import { formatScheduledDateTime } from '@/lib/game/calendar'
 import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import { writeSession } from '@/lib/game/session'
 import { GeneratorCategory, GeneratorMode } from '@/lib/game/surahs'
@@ -389,6 +390,60 @@ function ClockIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   )
 }
 
+function CalendarIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="3" y="4" width="18" height="18" rx="3" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  )
+}
+
+function toLocalDateInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function toLocalTimeInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function getDefaultScheduleInputs(): { date: string; time: string } {
+  const now = new Date()
+  const tonight = new Date(now)
+  tonight.setHours(20, 30, 0, 0)
+  const target =
+    tonight.getTime() - now.getTime() > 30 * 60 * 1000
+      ? tonight
+      : new Date(tonight.getTime() + 24 * 60 * 60 * 1000)
+  return {
+    date: toLocalDateInput(target),
+    time: toLocalTimeInput(target),
+  }
+}
+
+function parseScheduleTimestamp(dateStr: string, timeStr: string): number | null {
+  if (!dateStr || !timeStr) return null
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const [hh, mm] = timeStr.split(':').map(Number)
+  if (![y, m, d, hh, mm].every(Number.isFinite)) return null
+  const dt = new Date(y, m - 1, d, hh, mm, 0, 0)
+  const ms = dt.getTime()
+  return Number.isFinite(ms) ? ms : null
+}
+
 function PlayTriangleIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -449,12 +504,26 @@ export function CreateQuizClient() {
   })
   const [launching, setLaunching] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false)
+  const [scheduleDate, setScheduleDate] = useState<string>(() => getDefaultScheduleInputs().date)
+  const [scheduleTime, setScheduleTime] = useState<string>(() => getDefaultScheduleInputs().time)
+  const [scheduleError, setScheduleError] = useState<string | null>(null)
+  const [localTimeZone, setLocalTimeZone] = useState<string>('')
 
-  // Close settings modal / share popover on Escape
+  useEffect(() => {
+    try {
+      setLocalTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || '')
+    } catch {
+      setLocalTimeZone('')
+    }
+  }, [])
+
+  // Close settings modal / schedule modal / share popover on Escape
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSettingsModalOpen(false)
+        setScheduleModalOpen(false)
         setShareOpen(false)
       }
     }
@@ -533,10 +602,11 @@ export function CreateQuizClient() {
     setCountDraft(String(next))
   }
 
-  const startGame = async () => {
+  const startGame = async (scheduledFor?: number) => {
     if (launching) return
     setLaunching(true)
     setError(null)
+    setScheduleError(null)
     try {
       const genRes = await fetch('/api/questions/generate', {
         method: 'POST',
@@ -550,7 +620,9 @@ export function CreateQuizClient() {
       })
       const genData = await genRes.json().catch(() => ({}))
       if (!genRes.ok || !Array.isArray(genData.questions) || genData.questions.length === 0) {
-        setError(genData.error ?? 'Could not prepare questions. Please try again.')
+        const msg = genData.error ?? 'Could not prepare questions. Please try again.'
+        if (scheduledFor) setScheduleError(msg)
+        else setError(msg)
         return
       }
 
@@ -562,11 +634,14 @@ export function CreateQuizClient() {
           title: customTitle.trim() || defaultTitle,
           questions: genData.questions,
           settings,
+          ...(scheduledFor ? { scheduledFor } : {}),
         }),
       })
       const room = await roomRes.json().catch(() => ({}))
       if (!roomRes.ok || !room.code || !room.host) {
-        setError(room.error ?? 'Could not launch the room. Please try again.')
+        const msg = room.error ?? 'Could not launch the room. Please try again.'
+        if (scheduledFor) setScheduleError(msg)
+        else setError(msg)
         return
       }
 
@@ -581,14 +656,79 @@ export function CreateQuizClient() {
         seconds: settings.seconds,
         teamMode: settings.teamMode,
         teamCount: settings.teamCount,
+        scheduled: Boolean(scheduledFor),
       })
 
-      writeSession(room.code, { host: room.host })
+      writeSession(room.code, {
+        host: room.host,
+        ...(scheduledFor ? { expiresAt: scheduledFor + 24 * 60 * 60 * 1000 } : {}),
+      })
+      setScheduleModalOpen(false)
       router.push(`/play/${room.code}`)
     } catch {
-      setError('Network error while starting the room. Please try again.')
+      const msg = 'Network error while starting the room. Please try again.'
+      if (scheduledFor) setScheduleError(msg)
+      else setError(msg)
     } finally {
       setLaunching(false)
+    }
+  }
+
+  const openScheduleModal = () => {
+    const parsed = parseScheduleTimestamp(scheduleDate, scheduleTime)
+    if (!parsed || parsed < Date.now() + 2 * 60 * 1000) {
+      const defaults = getDefaultScheduleInputs()
+      setScheduleDate(defaults.date)
+      setScheduleTime(defaults.time)
+    }
+    setScheduleError(null)
+    setScheduleModalOpen(true)
+  }
+
+  const handleConfirmSchedule = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const targetMs = parseScheduleTimestamp(scheduleDate, scheduleTime)
+    const nowMs = Date.now()
+    if (!targetMs) {
+      setScheduleError('Choose a valid date and time.')
+      return
+    }
+    if (targetMs < nowMs + 2 * 60 * 1000) {
+      setScheduleError('Scheduled start time must be at least 2 minutes from now.')
+      return
+    }
+    if (targetMs > nowMs + 30 * 24 * 60 * 60 * 1000) {
+      setScheduleError('Quizzes can be scheduled up to 30 days in advance.')
+      return
+    }
+    await startGame(targetMs)
+  }
+
+  const applySchedulePreset = (target: Date) => {
+    setScheduleDate(toLocalDateInput(target))
+    setScheduleTime(toLocalTimeInput(target))
+    setScheduleError(null)
+  }
+
+  const schedulePreviewMs = parseScheduleTimestamp(scheduleDate, scheduleTime)
+  const nowDate = new Date()
+  const todayLocal = toLocalDateInput(nowDate)
+  const maxDateLocal = toLocalDateInput(new Date(nowDate.getTime() + 30 * 24 * 60 * 60 * 1000))
+  const tonightPreset = new Date(nowDate)
+  tonightPreset.setHours(20, 30, 0, 0)
+  const showTonightPreset = tonightPreset.getTime() - nowDate.getTime() > 15 * 60 * 1000
+  const tomorrowPreset = new Date(nowDate)
+  tomorrowPreset.setDate(nowDate.getDate() + 1)
+  tomorrowPreset.setHours(20, 30, 0, 0)
+  const saturdayPreset = new Date(nowDate)
+  const daysToSat = (6 - nowDate.getDay() + 7) % 7
+  saturdayPreset.setDate(nowDate.getDate() + (daysToSat === 0 ? 7 : daysToSat))
+  saturdayPreset.setHours(20, 30, 0, 0)
+  if (daysToSat === 0) {
+    const todaySat = new Date(nowDate)
+    todaySat.setHours(20, 30, 0, 0)
+    if (todaySat.getTime() - nowDate.getTime() > 15 * 60 * 1000) {
+      saturdayPreset.setTime(todaySat.getTime())
     }
   }
 
@@ -979,7 +1119,18 @@ export function CreateQuizClient() {
 
           <button
             type="button"
-            onClick={startGame}
+            onClick={openScheduleModal}
+            disabled={launching}
+            title="Schedule quiz for later"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-2.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF] active:scale-[0.98] disabled:opacity-60 sm:h-9 sm:px-3.5"
+          >
+            <CalendarIcon className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Schedule</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void startGame()}
             disabled={launching}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[#196CFF] px-4 text-xs font-bold text-white transition-all hover:bg-[#155EEF] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#196CFF] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:px-5 sm:text-sm"
           >
@@ -2100,15 +2251,26 @@ export function CreateQuizClient() {
 
             {/* Mobile Sticky Launch Footer */}
             <div className="border-t border-[#E5E7EB] bg-white p-4 lg:hidden">
-              <button
-                type="button"
-                onClick={startGame}
-                disabled={launching}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#196CFF] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#155EEF] active:scale-[0.98] disabled:opacity-60"
-              >
-                <PlayTriangleIcon className="h-3.5 w-3.5" />
-                <span>{launching ? 'Starting Room…' : 'Present Live Quiz'}</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openScheduleModal}
+                  disabled={launching}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#D0D5DD] bg-white px-4 py-3 text-sm font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF] active:scale-[0.98] disabled:opacity-60"
+                >
+                  <CalendarIcon className="h-4 w-4" />
+                  <span>Schedule</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void startGame()}
+                  disabled={launching}
+                  className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#196CFF] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#155EEF] active:scale-[0.98] disabled:opacity-60"
+                >
+                  <PlayTriangleIcon className="h-3.5 w-3.5" />
+                  <span>{launching ? 'Starting Room…' : 'Present Live Quiz'}</span>
+                </button>
+              </div>
             </div>
           </aside>
         )}
@@ -2287,6 +2449,203 @@ export function CreateQuizClient() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ==================== SCHEDULE QUIZ MODAL ==================== */}
+      {scheduleModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="schedule-quiz-title"
+          className="menti-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/45 p-4 backdrop-blur-[2px]"
+          onClick={e => {
+            if (e.target === e.currentTarget) setScheduleModalOpen(false)
+          }}
+        >
+          <form
+            onSubmit={handleConfirmSchedule}
+            className="menti-modal-in flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3.5 sm:px-6 sm:py-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#196CFF]">
+                  <CalendarIcon className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2
+                    id="schedule-quiz-title"
+                    className="text-base font-extrabold tracking-[-0.02em] text-[#101828]"
+                  >
+                    Schedule quiz
+                  </h2>
+                  <p className="text-[11px] text-[#667085]">
+                    Get your room code, link, and QR code now
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScheduleModalOpen(false)}
+                aria-label="Close schedule modal"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-lg text-[#667085] transition-colors hover:bg-[#F1F2F6] hover:text-[#101828]"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+              <div>
+                <p className="mb-2 text-[11px] font-bold tracking-[0.04em] text-[#667085] uppercase">
+                  Quick pick
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const inOneHour = new Date(Date.now() + 60 * 60 * 1000)
+                      inOneHour.setSeconds(0, 0)
+                      applySchedulePreset(inOneHour)
+                    }}
+                    className="cursor-pointer rounded-full border border-[#E5E7EB] bg-[#FAF9F6] px-3 py-1.5 text-[11px] font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF]"
+                  >
+                    In 1 hour
+                  </button>
+                  {showTonightPreset && (
+                    <button
+                      type="button"
+                      onClick={() => applySchedulePreset(tonightPreset)}
+                      className="cursor-pointer rounded-full border border-[#E5E7EB] bg-[#FAF9F6] px-3 py-1.5 text-[11px] font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF]"
+                    >
+                      Tonight 8:30 PM
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => applySchedulePreset(tomorrowPreset)}
+                    className="cursor-pointer rounded-full border border-[#E5E7EB] bg-[#FAF9F6] px-3 py-1.5 text-[11px] font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF]"
+                  >
+                    Tomorrow 8:30 PM
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applySchedulePreset(saturdayPreset)}
+                    className="cursor-pointer rounded-full border border-[#E5E7EB] bg-[#FAF9F6] px-3 py-1.5 text-[11px] font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF]"
+                  >
+                    This Saturday 8:30 PM
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="schedule-quiz-name"
+                  className="mb-1.5 block text-[11px] font-bold tracking-[0.04em] text-[#667085] uppercase"
+                >
+                  Quiz title
+                </label>
+                <input
+                  id="schedule-quiz-name"
+                  type="text"
+                  maxLength={60}
+                  value={customTitle}
+                  onChange={e => setCustomTitle(e.target.value)}
+                  placeholder={defaultTitle}
+                  className="w-full rounded-xl border border-[#D0D5DD] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-bold text-[#101828] placeholder:font-medium placeholder:text-[#667085] focus:border-[#196CFF] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="schedule-date"
+                    className="mb-1.5 block text-[11px] font-bold tracking-[0.04em] text-[#667085] uppercase"
+                  >
+                    Start date
+                  </label>
+                  <input
+                    id="schedule-date"
+                    type="date"
+                    required
+                    min={todayLocal}
+                    max={maxDateLocal}
+                    value={scheduleDate}
+                    onChange={e => {
+                      setScheduleDate(e.target.value)
+                      if (scheduleError) setScheduleError(null)
+                    }}
+                    className="w-full rounded-xl border border-[#D0D5DD] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-bold text-[#101828] focus:border-[#196CFF] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="schedule-time"
+                    className="mb-1.5 block text-[11px] font-bold tracking-[0.04em] text-[#667085] uppercase"
+                  >
+                    Start time
+                  </label>
+                  <input
+                    id="schedule-time"
+                    type="time"
+                    required
+                    value={scheduleTime}
+                    onChange={e => {
+                      setScheduleTime(e.target.value)
+                      if (scheduleError) setScheduleError(null)
+                    }}
+                    className="w-full rounded-xl border border-[#D0D5DD] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-bold text-[#101828] focus:border-[#196CFF] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] px-4 py-3 text-xs text-[#1E3A8A]">
+                <p className="font-extrabold text-[#101828]">
+                  {schedulePreviewMs
+                    ? formatScheduledDateTime(schedulePreviewMs)
+                    : 'Choose a date and time'}
+                  {localTimeZone ? (
+                    <span className="ml-1.5 font-medium text-[#475467]">
+                      ({localTimeZone})
+                    </span>
+                  ) : null}
+                </p>
+                <p className="mt-1 leading-relaxed text-[#344054]">
+                  Waiting room unlocks automatically 15 minutes before start. You can also open it early anytime.
+                </p>
+              </div>
+
+              {scheduleError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[#FECACA] bg-[#FFF1F1] px-3.5 py-2.5 text-xs font-semibold text-[#B42318]"
+                >
+                  {scheduleError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] bg-[#FAF9F6] px-4 py-3 sm:px-6 sm:py-3.5">
+              <span className="text-[11px] font-semibold text-[#667085] tabular-nums">
+                {count} Q · {settings.seconds}s · {activeCategory.label}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setScheduleModalOpen(false)}
+                  className="cursor-pointer rounded-full border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#344054] transition-colors hover:bg-[#F1F2F6]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={launching}
+                  className="cursor-pointer rounded-full bg-[#196CFF] px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#155EEF] active:scale-[0.98] disabled:opacity-60"
+                >
+                  {launching ? 'Scheduling…' : 'Schedule Quiz →'}
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </div>

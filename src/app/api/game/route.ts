@@ -8,6 +8,7 @@ import {
   recordRoomCreated,
 } from '@/lib/analytics/admin-metrics'
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
+import { LOBBY_UNLOCK_BEFORE_MS } from '@/lib/game/calendar'
 import { QUESTIONS } from '@/lib/game/questions'
 import {
   checkRateLimit,
@@ -87,20 +88,164 @@ type Room = {
   reactions?: ReactionItem[]
   chat?: ChatMessage[]
   closed?: boolean
+  scheduledFor?: number
+  lobbyOpenEarly?: boolean
 }
 
 const TTL = 7200
+const MIN_SCHEDULE_LEAD_MS = 2 * 60 * 1000
+const MAX_SCHEDULE_AHEAD_MS = 30 * 24 * 60 * 60 * 1000
+const MAX_SCHEDULE_TTL = 32 * 24 * 60 * 60
 const COUNTDOWN_MS = 3000
 const REVEAL_AUTO_SEC = 6
 const GRACE_SECONDS = 10
 const ROOM_CACHE_TTL_MS = 1500
 const MAX_CACHE_ENTRIES = 200
 const MAX_ROOM_PLAYERS = 1000
+const INACTIVE_TIMEOUT_MS = 30_000
+const HEARTBEAT_WRITE_INTERVAL_MS = 6_000
+const PRUNE_CHECK_INTERVAL_MS = 4_000
+const MAX_THROTTLE_ENTRIES = 10_000
+
+const PLAYER_HASH_SUFFIXES = [
+  'names',
+  'avatars',
+  'teams',
+  'scores',
+  'prevScores',
+  'streaks',
+  'bestStreaks',
+  'correctCount',
+  'totalTimeMs',
+  'answeredCount',
+  'lastSeen',
+] as const
+
+const lastHeartbeatWrite = new Map<string, number>()
+const lastPruneCheck = new Map<string, number>()
+
+function setBoundedMap(map: Map<string, number>, key: string, value: number): void {
+  if (map.size >= MAX_THROTTLE_ENTRIES && !map.has(key)) {
+    const oldest = map.keys().next().value
+    if (oldest) map.delete(oldest)
+  }
+  map.set(key, value)
+}
+
+async function removePlayersFromRoom(
+  r: ReturnType<typeof getStore>,
+  k: string,
+  code: string,
+  playerIds: string[]
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(playerIds.map(id => id.trim()).filter(Boolean)))
+  if (uniqueIds.length === 0) return
+  await Promise.all(
+    PLAYER_HASH_SUFFIXES.map(suffix => r.hdel(`${k}:${suffix}`, ...uniqueIds))
+  )
+  for (const id of uniqueIds) {
+    lastHeartbeatWrite.delete(`${code}:${id}`)
+  }
+  invalidateRoomCache(code)
+}
+
+function getRoomTtl(room: Room, now = Date.now()): number {
+  if (typeof room.scheduledFor === 'number' && Number.isFinite(room.scheduledFor) && room.scheduledFor > now) {
+    return Math.min(MAX_SCHEDULE_TTL, Math.max(TTL, Math.ceil((room.scheduledFor - now) / 1000) + 86400))
+  }
+  return TTL
+}
+
+function getScheduleState(
+  room: Room,
+  effectivePhase: Phase,
+  now: number
+): {
+  scheduledFor: number | null
+  lobbyOpensAt: number | null
+  lobbyOpenEarly: boolean
+  lobbyLocked: boolean
+} {
+  if (typeof room.scheduledFor !== 'number' || !Number.isFinite(room.scheduledFor)) {
+    return {
+      scheduledFor: null,
+      lobbyOpensAt: null,
+      lobbyOpenEarly: false,
+      lobbyLocked: false,
+    }
+  }
+  const lobbyOpensAt = room.scheduledFor - LOBBY_UNLOCK_BEFORE_MS
+  const lobbyOpenEarly = Boolean(room.lobbyOpenEarly)
+  const lobbyLocked = effectivePhase === 'lobby' && !lobbyOpenEarly && now < lobbyOpensAt
+  return {
+    scheduledFor: room.scheduledFor,
+    lobbyOpensAt,
+    lobbyOpenEarly,
+    lobbyLocked,
+  }
+}
+
+async function touchPlayerLastSeen(
+  r: ReturnType<typeof getStore>,
+  k: string,
+  code: string,
+  playerId: string,
+  now: number,
+  force = false,
+  ttl = TTL
+): Promise<void> {
+  if (!playerId) return
+  const throttleKey = `${code}:${playerId}`
+  const prev = lastHeartbeatWrite.get(throttleKey) ?? 0
+  const cached = roomCache.get(code)
+  if (cached) {
+    cached.lastSeen[playerId] = now
+  }
+  if (!force && now - prev < HEARTBEAT_WRITE_INTERVAL_MS) return
+  setBoundedMap(lastHeartbeatWrite, throttleKey, now)
+  await Promise.all([
+    r.hset(`${k}:lastSeen`, { [playerId]: now }),
+    r.expire(`${k}:lastSeen`, ttl),
+  ])
+}
+
+async function pruneInactivePlayers(
+  r: ReturnType<typeof getStore>,
+  k: string,
+  code: string,
+  players: Record<string, string>,
+  lastSeen: Record<string, number>,
+  phase: Phase,
+  now: number,
+  force = false
+): Promise<string[]> {
+  if (phase === 'finished') return []
+  const prevCheck = lastPruneCheck.get(code) ?? 0
+  if (!force && now - prevCheck < PRUNE_CHECK_INTERVAL_MS) return []
+  setBoundedMap(lastPruneCheck, code, now)
+
+  const staleIds: string[] = []
+  for (const id of Object.keys(players)) {
+    const seenAt = Number(lastSeen[id])
+    if (Number.isFinite(seenAt) && seenAt > 0 && now - seenAt >= INACTIVE_TIMEOUT_MS) {
+      staleIds.push(id)
+    }
+  }
+  if (staleIds.length === 0) return []
+
+  await removePlayersFromRoom(r, k, code, staleIds)
+  for (const id of staleIds) {
+    delete players[id]
+    delete lastSeen[id]
+  }
+  return staleIds
+}
 
 type RoomSnapshot = {
   at: number
   wasReveal: boolean
   wasFinished: boolean
+  wasLobbyLocked: boolean
   room: Room
   settings: RoomSettings
   roomQuestions: QuizQuestion[]
@@ -117,6 +262,8 @@ type RoomSnapshot = {
   answersMap: Record<string, string>
   ptsMap: Record<string, string>
   timesMap: Record<string, string>
+  lastSeen: Record<string, number>
+  kickedMap: Record<string, string>
   allAnswersByQ: Record<number, Record<string, string>>
 }
 
@@ -217,6 +364,7 @@ const HOST_ACTIONS = new Set([
   'prev',
   'close_room',
   'update_questions',
+  'open_lobby_early',
 ])
 function isValidHostToken(provided: unknown, expected: string): boolean {
   if (typeof provided !== 'string' || !provided || !expected) return false
@@ -451,6 +599,7 @@ export async function GET(req: Request) {
   const playerId = u.get('playerId')?.trim() || ''
   const hostToken = u.get('host')?.trim() || ''
   const metaOnly = u.get('meta') === '1'
+  const isActivePing = u.get('active') !== '0'
   if (!code) return bad('Game not found', 404)
 
   const now = Date.now()
@@ -474,6 +623,7 @@ export async function GET(req: Request) {
     const settings = getRoomSettings(room)
     const roomQuestions = getRoomQuestions(room)
     const timing = computeTiming(room, settings, roomQuestions, now)
+    const schedule = getScheduleState(room, timing.effectivePhase, now)
     return Response.json({
       exists: true,
       title: room.title ?? 'Surah Emoji Classics',
@@ -481,16 +631,25 @@ export async function GET(req: Request) {
       teamMode: settings.teamMode,
       teamCount: settings.teamCount,
       allowLateJoin: settings.allowLateJoin,
+      scheduledFor: schedule.scheduledFor,
+      lobbyOpensAt: schedule.lobbyOpensAt,
+      lobbyLocked: schedule.lobbyLocked,
+      lobbyOpenEarly: schedule.lobbyOpenEarly,
     })
   }
 
-  // Bypass cache if timer transitioned into reveal or finished since cached snapshot
+  // Bypass cache if timer transitioned into reveal/finished or scheduled lobby unlocked since cached snapshot
   if (cached) {
     const timingNow = computeTiming(cached.room, cached.settings, cached.roomQuestions, now)
+    const scheduleNow = getScheduleState(cached.room, timingNow.effectivePhase, now)
     const needRevealNow =
       timingNow.effectivePhase === 'reveal' || timingNow.effectivePhase === 'leaderboard'
     const needFinishedNow = timingNow.effectivePhase === 'finished'
-    if ((needRevealNow && !cached.wasReveal) || (needFinishedNow && !cached.wasFinished)) {
+    if (
+      (needRevealNow && !cached.wasReveal) ||
+      (needFinishedNow && !cached.wasFinished) ||
+      (cached.wasLobbyLocked && !scheduleNow.lobbyLocked)
+    ) {
       cached = undefined
     }
   }
@@ -537,6 +696,8 @@ export async function GET(req: Request) {
       answersRes,
       ptsRes,
       timesRes,
+      lastSeenRes,
+      kickedRes,
     ] = await Promise.all([
       r.hgetall<Record<string, string>>(`${k}:names`),
       r.hgetall<Record<string, string>>(`${k}:avatars`),
@@ -559,6 +720,8 @@ export async function GET(req: Request) {
       q ? r.hgetall<Record<string, string>>(`${k}:a${room.q}`) : Promise.resolve(null),
       q ? r.hgetall<Record<string, string>>(`${k}:pts${room.q}`) : Promise.resolve(null),
       needReveal ? r.hgetall<Record<string, string>>(`${k}:times${room.q}`) : Promise.resolve(null),
+      r.hgetall<Record<string, number>>(`${k}:lastSeen`),
+      r.hgetall<Record<string, string>>(`${k}:kicked`),
     ])
 
     const allAnswersByQ: Record<number, Record<string, string>> = {}
@@ -575,6 +738,7 @@ export async function GET(req: Request) {
       at: now,
       wasReveal: needReveal,
       wasFinished: needFinished,
+      wasLobbyLocked: getScheduleState(room, timing.effectivePhase, now).lobbyLocked,
       room,
       settings,
       roomQuestions,
@@ -591,6 +755,8 @@ export async function GET(req: Request) {
       answersMap: answersRes ?? {},
       ptsMap: ptsRes ?? {},
       timesMap: timesRes ?? {},
+      lastSeen: lastSeenRes ?? {},
+      kickedMap: kickedRes ?? {},
       allAnswersByQ,
     }
     setCachedSnapshot(code, snapshot)
@@ -613,14 +779,34 @@ export async function GET(req: Request) {
     answersMap,
     ptsMap,
     timesMap,
+    lastSeen,
+    kickedMap,
     allAnswersByQ,
   } = snapshot
 
   const q = roomQuestions[room.q]
   const timing = computeTiming(room, settings, roomQuestions, now)
+  const schedule = getScheduleState(room, timing.effectivePhase, now)
+  const roomTtl = getRoomTtl(room, now)
+
+  if (
+    playerId &&
+    isActivePing &&
+    !schedule.lobbyLocked &&
+    timing.effectivePhase !== 'finished' &&
+    Object.prototype.hasOwnProperty.call(players, playerId)
+  ) {
+    await touchPlayerLastSeen(r, k, code, playerId, now, false, roomTtl)
+  }
+
+  if (!schedule.lobbyLocked) {
+    await pruneInactivePlayers(r, k, code, players, lastSeen, timing.effectivePhase, now)
+  }
+
+  const inPlayers = Boolean(playerId && Object.prototype.hasOwnProperty.call(players, playerId))
+  const inKickedMap = Boolean(playerId && Object.prototype.hasOwnProperty.call(kickedMap, playerId))
   const isHostCaller = isValidHostToken(hostToken, room.host)
-  const isHostPlaying =
-    isHostCaller && Boolean(playerId && Object.prototype.hasOwnProperty.call(players, playerId))
+  const isHostPlaying = isHostCaller && inPlayers
 
   const answered = q ? Object.keys(answersMap).length : 0
   const showAnswer = Boolean(
@@ -821,6 +1007,10 @@ export async function GET(req: Request) {
     q: room.q,
     phase: timing.effectivePhase,
     total: roomQuestions.length,
+    scheduledFor: schedule.scheduledFor,
+    lobbyOpensAt: schedule.lobbyOpensAt,
+    lobbyLocked: schedule.lobbyLocked,
+    lobbyOpenEarly: schedule.lobbyOpenEarly,
     left: timing.effectivePhase === 'question' ? timing.timeLeft : 0,
     countdownLeft: timing.effectivePhase === 'countdown' ? timing.countdownLeft : 0,
     roundSeconds: timing.totalSeconds,
@@ -855,7 +1045,8 @@ export async function GET(req: Request) {
         }
       : null,
     myRound,
-    kicked: Boolean(playerId && !Object.prototype.hasOwnProperty.call(players, playerId)),
+    kicked: Boolean(playerId && !inPlayers && inKickedMap),
+    inactiveRemoved: Boolean(playerId && !inPlayers && !inKickedMap),
     fastestId,
     board,
     teamBoard,
@@ -883,6 +1074,18 @@ export async function POST(req: Request) {
     const title =
       stripControlChars(String(b.title ?? '')).trim().slice(0, 80) || 'Surah Emoji Classics'
     const settings = sanitizeSettings(b.settings, DEFAULT_SETTINGS)
+    const now = Date.now()
+    let scheduledFor: number | undefined
+    if (b.scheduledFor !== undefined && b.scheduledFor !== null) {
+      const parsed = Math.floor(Number(b.scheduledFor))
+      if (!Number.isFinite(parsed) || parsed < now + MIN_SCHEDULE_LEAD_MS) {
+        return bad('Scheduled start time must be at least 2 minutes from now.')
+      }
+      if (parsed > now + MAX_SCHEDULE_AHEAD_MS) {
+        return bad('Quizzes can be scheduled up to 30 days in advance.')
+      }
+      scheduledFor = parsed
+    }
 
     const room: Room = {
       host,
@@ -895,8 +1098,9 @@ export async function POST(req: Request) {
       extraSeconds: 0,
       settings,
       reactions: [],
+      ...(scheduledFor ? { scheduledFor, lobbyOpenEarly: false } : {}),
     }
-    const ok = await r.set(`game:${code}`, room, { ex: TTL, nx: true })
+    const ok = await r.set(`game:${code}`, room, { ex: getRoomTtl(room, now), nx: true })
     if (!ok) return bad('Try again', 409)
     invalidateRoomCache(code)
 
@@ -914,6 +1118,7 @@ export async function POST(req: Request) {
       auto_advance: settings.autoAdvance,
       leaderboard_seconds: settings.leaderboardSeconds,
       theme: settings.theme,
+      scheduled: Boolean(scheduledFor),
     })
 
     void recordRoomCreated({
@@ -925,7 +1130,7 @@ export async function POST(req: Request) {
       teamCount: settings.teamCount,
     })
 
-    return Response.json({ code, host })
+    return Response.json({ code, host, ...(scheduledFor ? { scheduledFor } : {}) })
   }
 
   const code = normalizeCode(b.code)
@@ -947,9 +1152,17 @@ export async function POST(req: Request) {
   if (b.action === 'settings') {
     if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     const nextSettings = sanitizeSettings(b, settings)
-    await r.set(k, { ...room, settings: nextSettings }, { ex: TTL })
+    await r.set(k, { ...room, settings: nextSettings }, { ex: getRoomTtl(room) })
     invalidateRoomCache(code)
     return Response.json({ ok: true, settings: nextSettings })
+  }
+
+  if (b.action === 'open_lobby_early') {
+    if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
+    const now = Date.now()
+    await r.set(k, { ...room, lobbyOpenEarly: true }, { ex: getRoomTtl(room, now) })
+    invalidateRoomCache(code)
+    return Response.json({ ok: true, lobbyOpenEarly: true })
   }
 
   if (b.action === 'react') {
@@ -959,9 +1172,14 @@ export async function POST(req: Request) {
     const normalizedEmoji = VALID_REACTIONS.get(String(b.emoji ?? '').trim())
     if (!normalizedEmoji) return bad('Invalid reaction')
     const now = Date.now()
+    const roomTtl = getRoomTtl(room, now)
     const kept = (room.reactions ?? []).filter(item => now - item.at <= 6000).slice(-19)
     const item: ReactionItem = { id: crypto.randomUUID(), emoji: normalizedEmoji, at: now }
-    await r.set(k, { ...room, reactions: [...kept, item] }, { ex: TTL })
+    await r.set(k, { ...room, reactions: [...kept, item] }, { ex: roomTtl })
+    const reactPlayerId = String(b.id ?? b.playerId ?? '').trim()
+    if (reactPlayerId && (await r.hexists(`${k}:names`, reactPlayerId))) {
+      await touchPlayerLastSeen(r, k, code, reactPlayerId, now, true, roomTtl)
+    }
     invalidateRoomCache(code)
     captureServerEvent('reaction_sent', 'room', { code, emoji: normalizedEmoji })
     void recordChatOrReaction('react')
@@ -975,6 +1193,21 @@ export async function POST(req: Request) {
     if (room.closed) return bad('This session has been ended by the host', 410)
     if (room.phase === 'finished') return bad('This game has already finished')
 
+    const now = Date.now()
+    const timing = computeTiming(room, settings, roomQuestions, now)
+    const schedule = getScheduleState(room, timing.effectivePhase, now)
+    const roomTtl = getRoomTtl(room, now)
+    if (schedule.lobbyLocked && !isValidHostToken(b.host, room.host)) {
+      return Response.json(
+        {
+          error: 'This quiz has not opened yet. Waiting room opens 15 minutes before start.',
+          lobbyLocked: true,
+          scheduledFor: schedule.scheduledFor,
+          lobbyOpensAt: schedule.lobbyOpensAt,
+        },
+        { status: 409 }
+      )
+    }
     // Seamless seat reconnection for players who lost internet, took a call, or reopened their browser
     const existingId = typeof b.existingId === 'string' ? b.existingId.trim() : ''
     if (existingId && (await r.hexists(`${k}:names`, existingId))) {
@@ -983,6 +1216,9 @@ export async function POST(req: Request) {
         r.hgetall<Record<string, string>>(`${k}:avatars`),
         r.hgetall<Record<string, string>>(`${k}:teams`),
       ])
+      await touchPlayerLastSeen(r, k, code, existingId, now, true, roomTtl)
+      await r.hdel(`${k}:kicked`, existingId)
+      invalidateRoomCache(code)
       const existingName = stripControlChars(String((namesMap ?? {})[existingId] ?? '')).trim() || 'Player'
       const existingAvatar = sanitizeAvatar((avatarsMap ?? {})[existingId] ?? 'crescent')
       const existingTeam = sanitizeTeam((teamsMap ?? {})[existingId])
@@ -1000,7 +1236,24 @@ export async function POST(req: Request) {
     if (room.phase !== 'lobby' && !settings.allowLateJoin) {
       return bad('Late joining is turned off for this game')
     }
-    const playerCount = await r.hlen(`${k}:names`)
+    const [existingNames, existingLastSeen] = await Promise.all([
+      r.hgetall<Record<string, string>>(`${k}:names`),
+      r.hgetall<Record<string, number>>(`${k}:lastSeen`),
+    ])
+    const activeNames = existingNames ?? {}
+    if (!schedule.lobbyLocked) {
+      await pruneInactivePlayers(
+        r,
+        k,
+        code,
+        activeNames,
+        existingLastSeen ?? {},
+        timing.effectivePhase,
+        now,
+        true
+      )
+    }
+    const playerCount = Object.keys(activeNames).length
     if (playerCount >= settings.maxPlayers) {
       return bad(`Room is full (${settings.maxPlayers} players max)`)
     }
@@ -1026,12 +1279,13 @@ export async function POST(req: Request) {
 
     await r.hset(`${k}:names`, { [id]: name })
     await r.hset(`${k}:avatars`, { [id]: avatar })
-    await r.expire(`${k}:names`, TTL)
-    await r.expire(`${k}:avatars`, TTL)
+    await r.expire(`${k}:names`, roomTtl)
+    await r.expire(`${k}:avatars`, roomTtl)
     if (team) {
       await r.hset(`${k}:teams`, { [id]: team })
-      await r.expire(`${k}:teams`, TTL)
+      await r.expire(`${k}:teams`, roomTtl)
     }
+    await touchPlayerLastSeen(r, k, code, id, now, true, roomTtl)
     invalidateRoomCache(code)
 
     captureServerEvent('player_joined', id, {
@@ -1056,19 +1310,7 @@ export async function POST(req: Request) {
     if (!rl.allowed) return bad('Too many requests. Please wait briefly.', 429)
     const targetId = String(b.id ?? '').trim()
     if (!targetId) return bad('Missing player id')
-    await Promise.all([
-      r.hdel(`${k}:names`, targetId),
-      r.hdel(`${k}:avatars`, targetId),
-      r.hdel(`${k}:teams`, targetId),
-      r.hdel(`${k}:scores`, targetId),
-      r.hdel(`${k}:prevScores`, targetId),
-      r.hdel(`${k}:streaks`, targetId),
-      r.hdel(`${k}:bestStreaks`, targetId),
-      r.hdel(`${k}:correctCount`, targetId),
-      r.hdel(`${k}:totalTimeMs`, targetId),
-      r.hdel(`${k}:answeredCount`, targetId),
-    ])
-    invalidateRoomCache(code)
+    await removePlayersFromRoom(r, k, code, [targetId])
     captureServerEvent('player_left', targetId, { code })
     return Response.json({ ok: true })
   }
@@ -1076,21 +1318,14 @@ export async function POST(req: Request) {
   if (b.action === 'close_room') {
     if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     const keysToDelete = [
-      `${k}:names`,
-      `${k}:avatars`,
-      `${k}:teams`,
-      `${k}:scores`,
-      `${k}:prevScores`,
-      `${k}:streaks`,
-      `${k}:bestStreaks`,
-      `${k}:correctCount`,
-      `${k}:totalTimeMs`,
-      `${k}:answeredCount`,
+      ...PLAYER_HASH_SUFFIXES.map(suffix => `${k}:${suffix}`),
+      `${k}:kicked`,
     ]
     for (let i = 0; i < roomQuestions.length; i += 1) {
       keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)
     }
     await r.del(...keysToDelete)
+    lastPruneCheck.delete(code)
     await r.set(k, { ...room, closed: true, reactions: [] }, { ex: 60 })
     invalidateRoomCache(code)
     captureServerEvent('room_closed', room.host, { code })
@@ -1112,7 +1347,7 @@ export async function POST(req: Request) {
     await r.set(
       k,
       { ...room, questions: nextQuestions, title: nextTitle },
-      { ex: TTL }
+      { ex: getRoomTtl(room) }
     )
     invalidateRoomCache(code)
     captureServerEvent('lobby_questions_updated', room.host, {
@@ -1198,7 +1433,11 @@ export async function POST(req: Request) {
       ...(replyTo ? { replyTo } : {}),
     }
     const kept = (room.chat ?? []).slice(-59)
-    await r.set(k, { ...room, chat: [...kept, msg] }, { ex: TTL })
+    const chatRoomTtl = getRoomTtl(room, msg.at)
+    await r.set(k, { ...room, chat: [...kept, msg] }, { ex: chatRoomTtl })
+    if (senderId && senderId !== 'host') {
+      await touchPlayerLastSeen(r, k, code, senderId, msg.at, true, chatRoomTtl)
+    }
     invalidateRoomCache(code)
     captureServerEvent('chat_message_sent', senderId, {
       code,
@@ -1213,17 +1452,10 @@ export async function POST(req: Request) {
     if (!isValidHostToken(b.host, room.host)) return bad('Host only', 403)
     const targetId = String(b.playerId ?? '').trim()
     if (!targetId) return bad('Missing playerId')
+    await removePlayersFromRoom(r, k, code, [targetId])
     await Promise.all([
-      r.hdel(`${k}:names`, targetId),
-      r.hdel(`${k}:avatars`, targetId),
-      r.hdel(`${k}:teams`, targetId),
-      r.hdel(`${k}:scores`, targetId),
-      r.hdel(`${k}:prevScores`, targetId),
-      r.hdel(`${k}:streaks`, targetId),
-      r.hdel(`${k}:bestStreaks`, targetId),
-      r.hdel(`${k}:correctCount`, targetId),
-      r.hdel(`${k}:totalTimeMs`, targetId),
-      r.hdel(`${k}:answeredCount`, targetId),
+      r.hset(`${k}:kicked`, { [targetId]: Date.now() }),
+      r.expire(`${k}:kicked`, TTL),
     ])
     invalidateRoomCache(code)
     return Response.json({ ok: true })
@@ -1310,6 +1542,21 @@ export async function POST(req: Request) {
       keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)
     }
     await r.del(...keysToDelete)
+    // Refresh lastSeen for all players returning from the finished podium to the new lobby
+    const remainingPlayers = (await r.hgetall<Record<string, string>>(`${k}:names`)) ?? {}
+    const playerIds = Object.keys(remainingPlayers)
+    if (playerIds.length > 0) {
+      const refreshNow = Date.now()
+      const freshSeen: Record<string, number> = {}
+      for (const pid of playerIds) {
+        freshSeen[pid] = refreshNow
+        setBoundedMap(lastHeartbeatWrite, `${code}:${pid}`, refreshNow)
+      }
+      await Promise.all([
+        r.hset(`${k}:lastSeen`, freshSeen),
+        r.expire(`${k}:lastSeen`, TTL),
+      ])
+    }
     await r.set(
       k,
       {
@@ -1330,6 +1577,8 @@ export async function POST(req: Request) {
         usedKeys: combinedExclude.slice(-300),
         answeredQs: [],
         reactions: [],
+        scheduledFor: undefined,
+        lobbyOpenEarly: false,
       },
       { ex: TTL }
     )
@@ -1377,7 +1626,17 @@ export async function POST(req: Request) {
       }
       await r.set(
         k,
-        { ...room, q: 0, phase: 'countdown', at: now, revealAt: 0, leaderboardAt: 0, graceEndsAt: 0, extraSeconds: 0 },
+        {
+          ...room,
+          q: 0,
+          phase: 'countdown',
+          at: now,
+          revealAt: 0,
+          leaderboardAt: 0,
+          graceEndsAt: 0,
+          extraSeconds: 0,
+          lobbyOpenEarly: true,
+        },
         { ex: TTL }
       )
       captureServerEvent('game_started', room.host, {
@@ -1605,6 +1864,7 @@ export async function POST(req: Request) {
 
     const playerId = String(b.id ?? '')
     if (!(await r.hexists(`${k}:names`, playerId))) return bad('Join first', 403)
+    await touchPlayerLastSeen(r, k, code, playerId, now, true)
 
     let choice: number
     let correct: boolean

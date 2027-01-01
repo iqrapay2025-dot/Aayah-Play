@@ -33,6 +33,12 @@ import { MentimeterSwitch } from '@/components/MentimeterSwitch'
 import { Navbar } from '@/components/Navbar'
 import { ChatMessage, RoomChat } from '@/components/RoomChat'
 import { trackEvent } from '@/lib/analytics/client'
+import {
+  downloadQuizIcs,
+  formatScheduledDateTime,
+  formatShortTime,
+  getCountdownParts,
+} from '@/lib/game/calendar'
 import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import {
   RoomSession,
@@ -89,6 +95,10 @@ type GameState = {
   q: number
   phase: Phase
   total: number
+  scheduledFor?: number | null
+  lobbyOpensAt?: number | null
+  lobbyLocked?: boolean
+  lobbyOpenEarly?: boolean
   left: number
   countdownLeft?: number
   roundSeconds?: number
@@ -119,6 +129,7 @@ type GameState = {
   } | null
   myRound: { choice: number | null; points: number; correct: boolean } | null
   kicked?: boolean
+  inactiveRemoved?: boolean
   fastestId?: string | null
   board: LeaderboardEntry[]
   teamBoard?: TeamLeaderboardEntry[]
@@ -222,6 +233,7 @@ function PlayRoomInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const remoteParam = searchParams.get('remote')?.trim() || ''
+  const hostParam = searchParams.get('host')?.trim() || ''
 
   const [session, setSession] = useState<RoomSession | null>(null)
   const [hydrated, setHydrated] = useState(false)
@@ -257,7 +269,10 @@ function PlayRoomInner() {
   const [err, setErr] = useState('')
   const [isReconnecting, setIsReconnecting] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState<'link' | 'code' | 'remote' | null>(null)
+  const [copied, setCopied] = useState<'link' | 'code' | 'remote' | 'hostLink' | null>(null)
+  const [nowTick, setNowTick] = useState(() => Date.now())
+  const unlockFetchedRef = useRef(false)
+  const extendedExpiryForRef = useRef<string>('')
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [siteDark, setSiteDark] = useState(false)
   const [soundOn, setSoundOn] = useState(true)
@@ -285,7 +300,43 @@ function PlayRoomInner() {
   const lastTickRef = useRef<number>(-1)
   const lastChimeKeyRef = useRef<string>('')
   const testAudioRef = useRef<HTMLAudioElement | null>(null)
+  const lastActivityRef = useRef<number>(Date.now())
+  const leftExplicitlyRef = useRef<boolean>(false)
+  const mountedAtRef = useRef<number>(Date.now())
+  const latestSessionRef = useRef<RoomSession | null>(null)
+  const latestPhaseRef = useRef<Phase | undefined>(undefined)
   const [testingAudio, setTestingAudio] = useState(false)
+
+  useEffect(() => {
+    latestSessionRef.current = session
+  }, [session])
+
+  useEffect(() => {
+    latestPhaseRef.current = s?.phase
+  }, [s?.phase])
+
+  const sendLeaveBeacon = useCallback((code: string, playerId: string) => {
+    if (!code || !playerId) return
+    const payload = JSON.stringify({ action: 'leave', code, id: playerId })
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const blob = new Blob([payload], { type: 'application/json' })
+        if (navigator.sendBeacon('/api/game', blob)) return
+      }
+    } catch {
+      // Fallback to keepalive fetch
+    }
+    try {
+      void fetch('/api/game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      })
+    } catch {
+      // Ignore network errors during unload
+    }
+  }, [])
 
   const toggleTestAudio = () => {
     try {
@@ -326,13 +377,25 @@ function PlayRoomInner() {
         } catch {
           // ignore history errors in restricted contexts
         }
+      } else if (hostParam) {
+        const nextSession: RoomSession = {
+          host: hostParam,
+          expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+        }
+        writeSession(rawCode, nextSession)
+        setSession(nextSession)
+        try {
+          window.history.replaceState({}, '', `/play/${rawCode}`)
+        } catch {
+          // ignore history errors in restricted contexts
+        }
       } else {
         const saved = readSession(rawCode)
         if (saved) setSession(saved)
       }
     }
     setHydrated(true)
-  }, [rawCode, remoteParam])
+  }, [rawCode, remoteParam, hostParam])
 
   const toggleSound = useCallback(() => {
     setSoundOn(prev => {
@@ -391,7 +454,14 @@ function PlayRoomInner() {
   const fetchState = useCallback(async () => {
     if (!rawCode) return
     const query = new URLSearchParams({ code: rawCode })
-    if (session?.id) query.set('playerId', session.id)
+    if (session?.id) {
+      query.set('playerId', session.id)
+      const isActive =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        Date.now() - lastActivityRef.current < 30_000
+      query.set('active', isActive ? '1' : '0')
+    }
     if (session?.host) query.set('host', session.host)
     try {
       const res = await fetch(`/api/game?${query.toString()}`, { cache: 'no-store' })
@@ -419,11 +489,19 @@ function PlayRoomInner() {
           return
         }
         if (session?.id && data.kicked) {
+          leftExplicitlyRef.current = true
           clearSession(rawCode)
           setSession(null)
-          setS(null)
-          setRendered(null)
           setErr('You were removed from this room by the host.')
+          setS(data)
+          return
+        }
+        if (session?.id && !session?.host && data.inactiveRemoved) {
+          leftExplicitlyRef.current = true
+          clearSession(rawCode)
+          setSession(null)
+          setErr('You were removed from the room after 30 seconds of inactivity.')
+          setS(data)
           return
         }
         setNotFound(false)
@@ -473,6 +551,117 @@ function PlayRoomInner() {
       window.removeEventListener('focus', onFocus)
     }
   }, [hydrated, rawCode, pollPhase, fetchState])
+
+  // Track user activity & auto-remove non-host players after 30s of inactivity
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !rawCode ||
+      !session?.id ||
+      session?.host ||
+      s?.phase === 'finished' ||
+      s?.lobbyLocked
+    ) {
+      return
+    }
+    lastActivityRef.current = Date.now()
+    let lastMoveAt = 0
+
+    const markActive = () => {
+      lastActivityRef.current = Date.now()
+    }
+    const onMouseMove = () => {
+      const now = Date.now()
+      if (now - lastMoveAt < 2000) return
+      lastMoveAt = now
+      lastActivityRef.current = now
+    }
+
+    window.addEventListener('pointerdown', markActive, { passive: true })
+    window.addEventListener('keydown', markActive, { passive: true })
+    window.addEventListener('touchstart', markActive, { passive: true })
+    window.addEventListener('scroll', markActive, { passive: true })
+    window.addEventListener('mousemove', onMouseMove, { passive: true })
+
+    const idleCheck = setInterval(() => {
+      if (leftExplicitlyRef.current) return
+      if (latestPhaseRef.current === 'finished') return
+      if (Date.now() - lastActivityRef.current >= 30_000) {
+        leftExplicitlyRef.current = true
+        sendLeaveBeacon(rawCode, session.id!)
+        clearSession(rawCode)
+        setSession(null)
+        setErr('You were removed from the room after 30 seconds of inactivity.')
+        void fetchState()
+      }
+    }, 1000)
+
+    return () => {
+      clearInterval(idleCheck)
+      window.removeEventListener('pointerdown', markActive)
+      window.removeEventListener('keydown', markActive)
+      window.removeEventListener('touchstart', markActive)
+      window.removeEventListener('scroll', markActive)
+      window.removeEventListener('mousemove', onMouseMove)
+    }
+  }, [hydrated, rawCode, session?.id, session?.host, s?.phase, s?.lobbyLocked, sendLeaveBeacon, fetchState])
+
+  // Live 1-second tick for scheduled rooms + immediate unlock fetch at T-15:00
+  useEffect(() => {
+    if (!s?.scheduledFor || s.phase !== 'lobby') {
+      unlockFetchedRef.current = false
+      return
+    }
+    setNowTick(Date.now())
+    const tick = setInterval(() => {
+      const now = Date.now()
+      setNowTick(now)
+      if (s.lobbyLocked && s.lobbyOpensAt && now >= s.lobbyOpensAt && !unlockFetchedRef.current) {
+        unlockFetchedRef.current = true
+        void fetchState()
+      }
+    }, 1000)
+    return () => clearInterval(tick)
+  }, [s?.scheduledFor, s?.phase, s?.lobbyLocked, s?.lobbyOpensAt, fetchState])
+
+  // Ensure host's saved session doesn't expire before a scheduled quiz finishes
+  useEffect(() => {
+    if (!rawCode || !session?.host || !s?.scheduledFor) return
+    const targetExpiry = s.scheduledFor + 24 * 60 * 60 * 1000
+    const marker = `${rawCode}:${targetExpiry}`
+    if (extendedExpiryForRef.current === marker) return
+    if (!session.expiresAt || session.expiresAt < targetExpiry) {
+      extendedExpiryForRef.current = marker
+      writeSession(rawCode, { ...session, expiresAt: targetExpiry })
+    }
+  }, [rawCode, session, s?.scheduledFor])
+
+  // Automatically remove non-host player from waiting room / game on tab close or leaving the page
+  useEffect(() => {
+    mountedAtRef.current = Date.now()
+    const leaveIfActivePlayer = (clearLocal: boolean) => {
+      if (leftExplicitlyRef.current) return
+      const cur = latestSessionRef.current
+      if (!rawCode || !cur?.id || cur.host) return
+      if (latestPhaseRef.current === 'finished') return
+      leftExplicitlyRef.current = true
+      sendLeaveBeacon(rawCode, cur.id)
+      if (clearLocal) clearSession(rawCode)
+    }
+
+    const onPageHide = () => {
+      leaveIfActivePlayer(false)
+    }
+    window.addEventListener('pagehide', onPageHide)
+
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      // Avoid firing during React Strict Mode's immediate dev remount
+      if (Date.now() - mountedAtRef.current > 400) {
+        leaveIfActivePlayer(true)
+      }
+    }
+  }, [rawCode, sendLeaveBeacon])
 
   useEffect(() => {
     if (!s) return
@@ -635,6 +824,7 @@ function PlayRoomInner() {
   const handleEndTimer = useCallback(() => runHostAction('end_timer'), [runHostAction])
   const handleExtendTimer = useCallback(() => runHostAction('extend_timer'), [runHostAction])
   const handleResetQuestion = useCallback(() => runHostAction('reset_question'), [runHostAction])
+  const handleOpenLobbyEarly = useCallback(() => runHostAction('open_lobby_early'), [runHostAction])
   const handleKick = useCallback(
     (playerId: string) => runHostAction('kick', { playerId }),
     [runHostAction]
@@ -844,6 +1034,8 @@ function PlayRoomInner() {
         ...(d.team ? { team: d.team } : {}),
       }
       writeSession(rawCode, nextSession)
+      leftExplicitlyRef.current = false
+      lastActivityRef.current = Date.now()
       setSession(nextSession)
       await fetchState()
     } finally {
@@ -882,7 +1074,7 @@ function PlayRoomInner() {
     await fetchState()
   }
 
-  const copyText = async (value: string, kind: 'link' | 'code' | 'remote') => {
+  const copyText = async (value: string, kind: 'link' | 'code' | 'remote' | 'hostLink') => {
     try {
       await navigator.clipboard.writeText(value)
       setCopied(kind)
@@ -890,6 +1082,16 @@ function PlayRoomInner() {
     } catch {
       setErr('Could not copy automatically.')
     }
+  }
+
+  const handleDownloadQr = () => {
+    if (!qr || typeof document === 'undefined') return
+    const a = document.createElement('a')
+    a.href = qr
+    a.download = `aayahplay-room-${rawCode}-qr.png`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
   }
 
   const handleLobbyUpdateQuestions = useCallback(
@@ -959,6 +1161,7 @@ function PlayRoomInner() {
       const data = await post({
         action: 'join',
         code: rawCode,
+        host: session.host,
         name: cleanName,
         avatar: hostJoinAvatar,
         ...(hostJoinTeam ? { team: hostJoinTeam } : {}),
@@ -1000,6 +1203,7 @@ function PlayRoomInner() {
   }
 
   const handleLeave = async () => {
+    leftExplicitlyRef.current = true
     try {
       if (session?.host && rawCode) {
         await fetch('/api/game', {
@@ -1083,6 +1287,14 @@ function PlayRoomInner() {
     origin && session?.host
       ? `${origin}/play/${rawCode}?remote=${encodeURIComponent(session.host)}`
       : ''
+  const hostRestoreUrl =
+    origin && session?.host
+      ? `${origin}/play/${rawCode}?host=${encodeURIComponent(session.host)}`
+      : ''
+  const scheduledCountdownTarget = s?.scheduledFor ?? view?.scheduledFor ?? null
+  const scheduledParts = scheduledCountdownTarget
+    ? getCountdownParts(scheduledCountdownTarget, nowTick)
+    : null
   const formattedCode = rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode
   const isTypeAnswer = view?.question?.type === 'type-answer'
 
@@ -1363,7 +1575,7 @@ function PlayRoomInner() {
           </button>
           <button
             type="button"
-            disabled={busy || (view.phase === 'lobby' && playerCount === 0)}
+            disabled={busy || (view.phase === 'lobby' && (playerCount === 0 || Boolean(view.lobbyLocked)))}
             onClick={handleNext}
             title="Next (→)"
             className="rounded-full bg-[#196CFF] px-3.5 py-1.5 text-[11px] font-extrabold text-white transition-colors hover:bg-[#155EEF] disabled:opacity-40"
@@ -1525,8 +1737,77 @@ function PlayRoomInner() {
           </section>
         )}
 
+        {/* Player / Visitor Scheduled Quiz Countdown Screen */}
+        {!roomClosed && !notFound && hydrated && !session && s?.lobbyLocked && s?.scheduledFor && scheduledParts && (
+          <section className="stage-enter mx-auto max-w-lg rounded-2xl border border-[#E4E7EC] bg-white p-6 text-center text-[#101828] sm:p-9">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF4FF] px-3.5 py-1 text-xs font-bold tracking-wider text-[#196CFF] uppercase tabular-nums">
+              Scheduled Quiz · Room {formattedCode}
+            </span>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
+              {s.title || 'Live Quiz Session'}
+            </h1>
+            <p className="mt-2 text-sm font-bold text-[#101828]">
+              {formatScheduledDateTime(s.scheduledFor)}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-[#667085]">
+              Shown in your local time
+            </p>
+
+            <div className="mt-6 grid grid-cols-4 gap-2 sm:gap-3">
+              {[
+                { label: 'Days', value: scheduledParts.days },
+                { label: 'Hours', value: scheduledParts.hours },
+                { label: 'Mins', value: scheduledParts.minutes },
+                { label: 'Secs', value: scheduledParts.seconds },
+              ].map(cell => (
+                <div
+                  key={cell.label}
+                  className="rounded-xl border border-[#E4E7EC] bg-[#FAF9F6] px-2 py-3 sm:py-4"
+                >
+                  <p className="text-2xl font-extrabold tracking-tight text-[#101828] tabular-nums sm:text-3xl">
+                    {String(cell.value).padStart(2, '0')}
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-bold tracking-wider text-[#667085] uppercase">
+                    {cell.label}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5 rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] px-4 py-3 text-xs leading-relaxed font-medium text-[#1E3A8A]">
+              Waiting room opens at{' '}
+              <strong>{s.lobbyOpensAt ? formatShortTime(s.lobbyOpensAt) : '15 min before start'}</strong>{' '}
+              (15 minutes before start). Keep this page open — it unlocks automatically.
+            </div>
+
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadQuizIcs({
+                    title: s.title || 'aayahplay Live Quiz',
+                    code: rawCode,
+                    scheduledFor: s.scheduledFor!,
+                    joinUrl: shareUrl,
+                  })
+                }
+                className="cursor-pointer rounded-full bg-[#196CFF] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#155EEF]"
+              >
+                Download Calendar Reminder (.ics)
+              </button>
+              <button
+                type="button"
+                onClick={() => copyText(shareUrl, 'link')}
+                className="cursor-pointer rounded-full border border-[#D0D5DD] bg-white px-5 py-3 text-sm font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF]"
+              >
+                {copied === 'link' ? 'Invite Link Copied!' : 'Copy Invite Link'}
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Inline Join Form */}
-        {!roomClosed && !notFound && hydrated && !session && (
+        {!roomClosed && !notFound && hydrated && !session && !(s?.lobbyLocked && s?.scheduledFor) && (
           <section className="stage-enter mx-auto max-w-lg rounded-2xl border border-[#E4E7EC] bg-white p-6 text-[#101828] sm:p-9">
             <div className="text-center">
               <span className="inline-flex rounded-full bg-[#EEF4FF] px-3.5 py-1 text-xs font-bold tracking-wider text-[#196CFF] uppercase tabular-nums">
@@ -1850,6 +2131,154 @@ function PlayRoomInner() {
                     )}
                   </div>
 
+                  {/* Host Scheduled Room Control Banner */}
+                  {session.host && view.scheduledFor && view.lobbyLocked && scheduledParts && (
+                    <div
+                      className={`mt-4 rounded-2xl border p-4 sm:p-5 ${
+                        theme.isDark
+                          ? 'border-[#3B66F5]/40 bg-[#181F3A] text-[#F8FAFC]'
+                          : 'border-[#BFDBFE] bg-[#EEF4FF] text-[#101828]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                              theme.isDark
+                                ? 'bg-[#3B66F5]/25 text-[#93C5FD]'
+                                : 'bg-white text-[#196CFF]'
+                            }`}
+                          >
+                            Scheduled · Opens at {view.lobbyOpensAt ? formatShortTime(view.lobbyOpensAt) : 'T-15m'}
+                          </span>
+                          <p className="mt-2 text-base font-extrabold tracking-[-0.02em] sm:text-lg">
+                            {formatScheduledDateTime(view.scheduledFor)}
+                          </p>
+                          <p
+                            className={`mt-0.5 text-xs font-semibold tabular-nums ${
+                              theme.isDark ? 'text-[#CBD5E1]' : 'text-[#344054]'
+                            }`}
+                          >
+                            Starts in {scheduledParts.days > 0 ? `${scheduledParts.days}d ` : ''}
+                            {String(scheduledParts.hours).padStart(2, '0')}h{' '}
+                            {String(scheduledParts.minutes).padStart(2, '0')}m{' '}
+                            {String(scheduledParts.seconds).padStart(2, '0')}s
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleOpenLobbyEarly()}
+                          className="cursor-pointer rounded-full bg-[#196CFF] px-4 py-2 text-xs font-extrabold text-white transition-colors hover:bg-[#155EEF] disabled:opacity-60"
+                        >
+                          {busy ? 'Opening…' : 'Open Lobby Early'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyText(hostRestoreUrl, 'hostLink')}
+                          className={`cursor-pointer rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                            theme.isDark
+                              ? 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                              : 'border-[#BFDBFE] bg-white text-[#101828] hover:border-[#196CFF]'
+                          }`}
+                        >
+                          {copied === 'hostLink' ? 'Host Link Copied!' : 'Copy Private Host Link'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadQuizIcs({
+                              title: view.title || 'aayahplay Live Quiz',
+                              code: rawCode,
+                              scheduledFor: view.scheduledFor!,
+                              joinUrl: shareUrl,
+                            })
+                          }
+                          className={`cursor-pointer rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                            theme.isDark
+                              ? 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                              : 'border-[#BFDBFE] bg-white text-[#101828] hover:border-[#196CFF]'
+                          }`}
+                        >
+                          Download Calendar (.ics)
+                        </button>
+                        {qr && (
+                          <button
+                            type="button"
+                            onClick={handleDownloadQr}
+                            className={`cursor-pointer rounded-full border px-3.5 py-2 text-xs font-bold transition-colors ${
+                              theme.isDark
+                                ? 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                                : 'border-[#BFDBFE] bg-white text-[#101828] hover:border-[#196CFF]'
+                            }`}
+                          >
+                            Download QR PNG
+                          </button>
+                        )}
+                      </div>
+
+                      <p
+                        className={`mt-3 text-[11px] leading-relaxed ${
+                          theme.isDark ? 'text-[#CBD5E1]' : 'text-[#475467]'
+                        }`}
+                      >
+                        Save your Private Host Link so you can reopen host controls from any device before the quiz starts.
+                      </p>
+                    </div>
+                  )}
+
+                  {session.host && view.scheduledFor && !view.lobbyLocked && scheduledParts && (
+                    <div
+                      className={`mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-3 text-xs ${
+                        theme.isDark
+                          ? 'border-[#0F9D7A]/40 bg-[#0F9D7A]/15 text-[#A7F3D0]'
+                          : 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="font-extrabold">Waiting room is open</span>
+                        <span className="mx-1.5 opacity-60">·</span>
+                        <span className="font-semibold">
+                          Scheduled start: {formatScheduledDateTime(view.scheduledFor)}
+                        </span>
+                        <span className="ml-2 inline-flex rounded-full bg-black/10 px-2 py-0.5 text-[11px] font-bold tabular-nums">
+                          {scheduledParts.totalMs > 0
+                            ? `Starts in ${scheduledParts.days > 0 ? `${scheduledParts.days}d ` : ''}${scheduledParts.hours > 0 ? `${scheduledParts.hours}h ` : ''}${String(scheduledParts.minutes).padStart(2, '0')}m ${String(scheduledParts.seconds).padStart(2, '0')}s`
+                            : 'Start time reached — ready when you are'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => copyText(hostRestoreUrl, 'hostLink')}
+                          className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold ${
+                            theme.isDark
+                              ? 'border-white/20 bg-white/10 text-white'
+                              : 'border-[#6EE7B7] bg-white text-[#065F46]'
+                          }`}
+                        >
+                          {copied === 'hostLink' ? 'Host Link Copied!' : 'Copy Private Host Link'}
+                        </button>
+                        {qr && (
+                          <button
+                            type="button"
+                            onClick={handleDownloadQr}
+                            className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold ${
+                              theme.isDark
+                                ? 'border-white/20 bg-white/10 text-white'
+                                : 'border-[#6EE7B7] bg-white text-[#065F46]'
+                            }`}
+                          >
+                            Download QR PNG
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {session.host && !session.id && showHostJoin && (
                     <form
                       onSubmit={handleHostJoinAsPlayer}
@@ -2058,13 +2487,15 @@ function PlayRoomInner() {
                     </>
                   ) : (
                     <div
-                      className={`mt-6 flex flex-1 items-center justify-center rounded-2xl border border-dashed py-14 text-sm font-medium ${
+                      className={`mt-6 flex flex-1 items-center justify-center rounded-2xl border border-dashed px-4 py-14 text-center text-sm font-medium ${
                         theme.isDark
                           ? 'border-white/15 bg-white/5 text-[#8B97B8]'
                           : 'border-[#E5E7EB] bg-[#F7F7F5] text-[#667085]'
                       }`}
                     >
-                      Waiting for the first player to join…
+                      {view.lobbyLocked
+                        ? 'Waiting room is currently locked for players. It will open automatically 15 minutes before start, or click Open Lobby Early above.'
+                        : 'Waiting for the first player to join…'}
                     </div>
                   )}
 
@@ -2119,7 +2550,7 @@ function PlayRoomInner() {
                       {session.host && (
                         <button
                           type="button"
-                          disabled={!playerCount || busy}
+                          disabled={!playerCount || busy || Boolean(view.lobbyLocked)}
                           onClick={handleNext}
                           className={`btn-slide flex w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-extrabold text-white transition-colors disabled:bg-[#D0D5DD] disabled:text-[#667085] sm:w-auto ${
                             theme.isDark
@@ -2128,7 +2559,7 @@ function PlayRoomInner() {
                           }`}
                         >
                           <span>{busy ? 'Starting…' : 'Start quiz'}</span>
-                          {!busy && playerCount > 0 && (
+                          {!busy && playerCount > 0 && !view.lobbyLocked && (
                             <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 font-sans text-[10px] font-bold tracking-wide text-white/90 uppercase sm:inline-block">
                               Enter
                             </kbd>

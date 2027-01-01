@@ -7,6 +7,7 @@ import { FlatClueIcon } from '@/components/FlatIcons'
 import { Footer } from '@/components/Footer'
 import { MentimeterHeroShowcase } from '@/components/MentimeterHeroShowcase'
 import { Navbar } from '@/components/Navbar'
+import { PartnersMarquee } from '@/components/PartnersMarquee'
 import { RevealOnScroll } from '@/components/RevealOnScroll'
 import { readRecentQuestionKeys, recordRecentQuestionKeys } from '@/lib/game/history'
 import {
@@ -370,6 +371,9 @@ export function HomeClient() {
             </div>
           </div>
         </section>
+
+        {/* 1b. Auto-Moving Partners Marquee */}
+        <PartnersMarquee />
 
         {/* 2. Interactive 4-Stage Presenter Studio */}
         <section className="warm-dots border-y border-[#E4E7EC] py-14 sm:py-20">

@@ -8,6 +8,12 @@ import { BrandLoader } from '@/components/BrandLoader'
 import { Footer } from '@/components/Footer'
 import { Navbar } from '@/components/Navbar'
 import {
+  downloadQuizIcs,
+  formatScheduledDateTime,
+  formatShortTime,
+  getCountdownParts,
+} from '@/lib/game/calendar'
+import {
   LastActiveRoom,
   RoomSession,
   TEAMS,
@@ -26,6 +32,10 @@ type RoomMeta = {
   teamMode: boolean
   teamCount: number
   allowLateJoin: boolean
+  scheduledFor?: number | null
+  lobbyOpensAt?: number | null
+  lobbyLocked?: boolean
+  lobbyOpenEarly?: boolean
 }
 
 function JoinFormInner() {
@@ -41,6 +51,8 @@ function JoinFormInner() {
   const [resumeRoom, setResumeRoom] = useState<(LastActiveRoom & { title?: string }) | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [nowTick, setNowTick] = useState(() => Date.now())
+  const unlockFetchedRef = useRef(false)
 
   const codeRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
@@ -113,9 +125,50 @@ function JoinFormInner() {
     return () => ctrl.abort()
   }, [code])
 
+  // Live 1-second tick & auto-recheck for scheduled locked rooms
+  useEffect(() => {
+    const clean = code.replace(/\D/g, '').slice(0, 6)
+    if (roomStatus !== 'found' || !roomMeta?.lobbyLocked || !roomMeta.scheduledFor || clean.length < 6) {
+      unlockFetchedRef.current = false
+      return
+    }
+    setNowTick(Date.now())
+    const recheck = () => {
+      fetch(`/api/game?code=${clean}&meta=1`, { cache: 'no-store' })
+        .then(async res => {
+          if (!res.ok) return
+          const data = (await res.json()) as RoomMeta
+          setRoomMeta(data)
+        })
+        .catch(() => {})
+    }
+    const tick = setInterval(() => {
+      const now = Date.now()
+      setNowTick(now)
+      if (roomMeta.lobbyOpensAt && now >= roomMeta.lobbyOpensAt && !unlockFetchedRef.current) {
+        unlockFetchedRef.current = true
+        recheck()
+      }
+    }, 1000)
+    const poll = setInterval(recheck, 15_000)
+    return () => {
+      clearInterval(tick)
+      clearInterval(poll)
+    }
+  }, [code, roomStatus, roomMeta?.lobbyLocked, roomMeta?.scheduledFor, roomMeta?.lobbyOpensAt])
+
+  const cleanCodeNow = code.replace(/\D/g, '').slice(0, 6)
+  const isScheduledLocked = Boolean(
+    roomStatus === 'found' && roomMeta?.lobbyLocked && roomMeta.scheduledFor
+  )
+  const scheduledParts =
+    isScheduledLocked && roomMeta?.scheduledFor
+      ? getCountdownParts(roomMeta.scheduledFor, nowTick)
+      : null
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy) return
+    if (busy || isScheduledLocked) return
     const cleanCode = code.replace(/\D/g, '').slice(0, 6)
     if (cleanCode.length < 6) {
       setErr('Enter the 6-digit room code from your host.')
@@ -262,8 +315,18 @@ function JoinFormInner() {
               )}
               {roomStatus === 'found' && roomMeta && (
                 <p className="mt-1.5 flex items-center gap-1.5 truncate text-[11px] font-bold text-[#047857]">
-                  <span className="menti-pulse-dot h-2 w-2 shrink-0 rounded-full bg-[#0F9D7A] text-[#0F9D7A]" />
-                  <span className="truncate">Found: {roomMeta.title}</span>
+                  <span
+                    className={`menti-pulse-dot h-2 w-2 shrink-0 rounded-full ${
+                      isScheduledLocked
+                        ? 'bg-[#196CFF] text-[#196CFF]'
+                        : 'bg-[#0F9D7A] text-[#0F9D7A]'
+                    }`}
+                  />
+                  <span className="truncate">
+                    {isScheduledLocked && roomMeta.lobbyOpensAt
+                      ? `Scheduled: ${roomMeta.title} · Opens at ${formatShortTime(roomMeta.lobbyOpensAt)}`
+                      : `Found: ${roomMeta.title}`}
+                  </span>
                 </p>
               )}
               {roomStatus === 'missing' && (
@@ -370,6 +433,72 @@ function JoinFormInner() {
             </div>
           )}
 
+          {isScheduledLocked && roomMeta?.scheduledFor && scheduledParts && (
+            <div className="mt-6 space-y-4 rounded-2xl border border-[#BFDBFE] bg-[#EEF4FF] p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#196CFF] uppercase tracking-wider">
+                  Scheduled Quiz
+                </span>
+                <span className="text-xs font-bold text-[#1E3A8A]">
+                  {formatScheduledDateTime(roomMeta.scheduledFor)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 text-center">
+                {[
+                  { label: 'Days', value: scheduledParts.days },
+                  { label: 'Hours', value: scheduledParts.hours },
+                  { label: 'Mins', value: scheduledParts.minutes },
+                  { label: 'Secs', value: scheduledParts.seconds },
+                ].map(cell => (
+                  <div
+                    key={cell.label}
+                    className="rounded-xl border border-[#BFDBFE] bg-white px-2 py-2.5"
+                  >
+                    <p className="text-xl font-extrabold text-[#101828] tabular-nums sm:text-2xl">
+                      {String(cell.value).padStart(2, '0')}
+                    </p>
+                    <p className="text-[10px] font-bold tracking-wider text-[#667085] uppercase">
+                      {cell.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-xs leading-relaxed font-medium text-[#344054]">
+                Waiting room opens 15 minutes before start
+                {roomMeta.lobbyOpensAt ? ` (${formatShortTime(roomMeta.lobbyOpensAt)} your local time)` : ''}.
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const origin =
+                      typeof window !== 'undefined'
+                        ? window.location.origin
+                        : 'https://aayahplay.vercel.app'
+                    downloadQuizIcs({
+                      title: roomMeta.title || 'aayahplay Live Quiz',
+                      code: cleanCodeNow,
+                      scheduledFor: roomMeta.scheduledFor!,
+                      joinUrl: `${origin}/join?code=${cleanCodeNow}`,
+                    })
+                  }}
+                  className="cursor-pointer rounded-full bg-[#196CFF] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#155EEF]"
+                >
+                  Download Calendar (.ics)
+                </button>
+                <Link
+                  href={`/play/${cleanCodeNow}`}
+                  className="rounded-full border border-[#BFDBFE] bg-white px-4 py-2 text-xs font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF]"
+                >
+                  Open Live Countdown Page →
+                </Link>
+              </div>
+            </div>
+          )}
+
           {err && (
             <div
               role="alert"
@@ -384,13 +513,21 @@ function JoinFormInner() {
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || isScheduledLocked}
             className="btn-slide mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60 sm:text-base"
           >
-            <span>{busy ? 'Joining Room…' : 'Enter Waiting Room'}</span>
-            <span aria-hidden="true" className="btn-arrow">
-              →
+            <span>
+              {busy
+                ? 'Joining Room…'
+                : isScheduledLocked && roomMeta?.lobbyOpensAt
+                  ? `Waiting Room Opens at ${formatShortTime(roomMeta.lobbyOpensAt)}`
+                  : 'Enter Waiting Room'}
             </span>
+            {!isScheduledLocked && (
+              <span aria-hidden="true" className="btn-arrow">
+                →
+              </span>
+            )}
           </button>
         </form>
 
@@ -402,18 +539,24 @@ function JoinFormInner() {
               </h2>
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                  roomStatus === 'found'
-                    ? 'border-[#00A88F]/35 bg-[#00A88F]/12 text-[#007A67]'
-                    : 'border-[#E4E7EC] bg-[#FAF9F6] text-[#475467]'
+                  isScheduledLocked
+                    ? 'border-[#BFDBFE] bg-[#EEF4FF] text-[#196CFF]'
+                    : roomStatus === 'found'
+                      ? 'border-[#00A88F]/35 bg-[#00A88F]/12 text-[#007A67]'
+                      : 'border-[#E4E7EC] bg-[#FAF9F6] text-[#475467]'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    roomStatus === 'found' ? 'bg-[#00A88F]' : 'bg-[#98A2B3]'
+                    isScheduledLocked
+                      ? 'bg-[#196CFF]'
+                      : roomStatus === 'found'
+                        ? 'bg-[#00A88F]'
+                        : 'bg-[#98A2B3]'
                   }`}
                   aria-hidden="true"
                 />
-                {roomStatus === 'found' ? 'Found' : 'Ready'}
+                {isScheduledLocked ? 'Scheduled' : roomStatus === 'found' ? 'Found' : 'Ready'}
               </span>
             </div>
 

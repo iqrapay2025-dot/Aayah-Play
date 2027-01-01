@@ -52,6 +52,7 @@ export type RoomSession = {
   avatar?: string
   team?: TeamId
   savedAt?: number
+  expiresAt?: number
 }
 
 export type LastActiveRoom = {
@@ -59,11 +60,19 @@ export type LastActiveRoom = {
   name?: string
   isHost: boolean
   savedAt: number
+  expiresAt?: number
 }
 
 const MAX_AGE_MS = 2 * 60 * 60 * 1000
 const LAST_ROOM_KEY = 'aayah_last_room'
 const keyFor = (code: string) => `aayah_room_${code.replace(/\D/g, '').slice(0, 6)}`
+
+function isExpired(savedAt?: number, expiresAt?: number): boolean {
+  if (typeof expiresAt === 'number' && Number.isFinite(expiresAt) && expiresAt > 0) {
+    return Date.now() > expiresAt
+  }
+  return Boolean(savedAt && Date.now() - savedAt > MAX_AGE_MS)
+}
 
 export function readLastActiveRoom(): LastActiveRoom | null {
   if (typeof window === 'undefined') return null
@@ -73,7 +82,7 @@ export function readLastActiveRoom(): LastActiveRoom | null {
     const parsed = JSON.parse(raw) as LastActiveRoom
     const cleanCode = String(parsed?.code ?? '').replace(/\D/g, '').slice(0, 6)
     if (cleanCode.length !== 6) return null
-    if (parsed.savedAt && Date.now() - parsed.savedAt > MAX_AGE_MS) {
+    if (isExpired(parsed.savedAt, parsed.expiresAt)) {
       window.localStorage.removeItem(LAST_ROOM_KEY)
       return null
     }
@@ -82,6 +91,7 @@ export function readLastActiveRoom(): LastActiveRoom | null {
       ...(parsed.name ? { name: parsed.name } : {}),
       isHost: Boolean(parsed.isHost),
       savedAt: parsed.savedAt || Date.now(),
+      ...(parsed.expiresAt ? { expiresAt: parsed.expiresAt } : {}),
     }
   } catch {
     return null
@@ -96,7 +106,7 @@ export function readSession(code: string): RoomSession | null {
       const raw = store.getItem(key)
       if (!raw) continue
       const parsed = JSON.parse(raw) as RoomSession
-      if (parsed.savedAt && Date.now() - parsed.savedAt > MAX_AGE_MS) {
+      if (isExpired(parsed.savedAt, parsed.expiresAt)) {
         store.removeItem(key)
         continue
       }
@@ -113,7 +123,11 @@ export function writeSession(code: string, session: RoomSession): void {
   const cleanCode = code.replace(/\D/g, '').slice(0, 6)
   const key = keyFor(cleanCode)
   const now = Date.now()
-  const payload = JSON.stringify({ ...session, savedAt: now })
+  const payload = JSON.stringify({
+    ...session,
+    savedAt: now,
+    ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}),
+  })
   try {
     window.sessionStorage.setItem(key, payload)
   } catch {
@@ -127,6 +141,7 @@ export function writeSession(code: string, session: RoomSession): void {
         ...(session.name ? { name: session.name } : {}),
         isHost: Boolean(session.host),
         savedAt: now,
+        ...(session.expiresAt ? { expiresAt: session.expiresAt } : {}),
       }
       window.localStorage.setItem(LAST_ROOM_KEY, JSON.stringify(lastRoom))
     }
