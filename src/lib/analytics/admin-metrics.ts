@@ -13,12 +13,21 @@ export type RecentSessionEntry = {
   playersJoined: number
   answersSubmitted: number
   createdAt: number
-  status: 'live' | 'completed' | 'ended'
+  status: 'live' | 'scheduled' | 'completed' | 'ended'
+  scheduledFor?: number
+  rsvpCount?: number
 }
 
 export type RecentEventEntry = {
   id: string
-  type: 'visit' | 'room_created' | 'player_joined' | 'answer' | 'game_finished' | 'deck_generated'
+  type:
+    | 'visit'
+    | 'room_created'
+    | 'player_joined'
+    | 'rsvp'
+    | 'answer'
+    | 'game_finished'
+    | 'deck_generated'
   label: string
   detail: string
   at: number
@@ -65,6 +74,8 @@ export type AdminDashboardData = {
     reactionsSent: number
     avgPlayersPerSession: number
     liveRoomsNow: number
+    scheduledRoomsNow: number
+    totalScheduledRsvps: number
   }
   today: {
     date: string
@@ -258,11 +269,16 @@ export async function recordRoomCreated(info: {
   maxPlayers: number
   teamMode: boolean
   teamCount: number
+  scheduledFor?: number
 }): Promise<void> {
   try {
     const today = todayKey()
     const r = getStore()
     const format = formatLabelFromSettings(info.maxPlayers, info.teamMode)
+    const isScheduledLocked =
+      typeof info.scheduledFor === 'number' &&
+      Number.isFinite(info.scheduledFor) &&
+      info.scheduledFor > Date.now() + 15 * 60 * 1000
 
     await Promise.all([
       r.hincrby(KEYS.totals, 'roomsCreated', 1),
@@ -279,7 +295,8 @@ export async function recordRoomCreated(info: {
       playersJoined: 0,
       answersSubmitted: 0,
       createdAt: Date.now(),
-      status: 'live',
+      status: isScheduledLocked ? 'scheduled' : 'live',
+      ...(typeof info.scheduledFor === 'number' ? { scheduledFor: info.scheduledFor, rsvpCount: 0 } : {}),
     }
     const next = [entry, ...(Array.isArray(existing) ? existing.filter(s => s.code !== info.code) : [])].slice(
       0,
@@ -289,9 +306,44 @@ export async function recordRoomCreated(info: {
 
     await appendEvent({
       type: 'room_created',
-      label: `Room ${info.code} created`,
-      detail: `${info.title} · ${format} · ${info.questionCount}Q`,
+      label: isScheduledLocked ? `Room ${info.code} scheduled` : `Room ${info.code} created`,
+      detail: isScheduledLocked && info.scheduledFor
+        ? `${info.title} · ${format} · ${info.questionCount}Q · ${new Date(info.scheduledFor).toUTCString().slice(0, 22)} UTC`
+        : `${info.title} · ${format} · ${info.questionCount}Q`,
     })
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export async function recordRsvpUpdated(info: {
+  code: string
+  name: string
+  rsvpCount: number
+  isUpdate?: boolean
+}): Promise<void> {
+  try {
+    const r = getStore()
+    const existing = (await r.get<RecentSessionEntry[]>(KEYS.recentSessions)) ?? []
+    if (Array.isArray(existing)) {
+      let changed = false
+      const next = existing.map(s => {
+        if (s.code === info.code) {
+          changed = true
+          return { ...s, rsvpCount: info.rsvpCount }
+        }
+        return s
+      })
+      if (changed) await r.set(KEYS.recentSessions, next)
+    }
+
+    if (!info.isUpdate && info.name) {
+      await appendEvent({
+        type: 'rsvp',
+        label: `${info.name} reserved spot for room ${info.code}`,
+        detail: `${info.rsvpCount} ${info.rsvpCount === 1 ? 'player' : 'players'} registered`,
+      })
+    }
   } catch {
     // Non-blocking telemetry
   }
@@ -568,22 +620,47 @@ export async function getAdminDashboardData(
   const dailyResults = dailyResultsWithCountries.map(d => d.point)
 
   const recentSessionsInput = Array.isArray(recentSessionsRaw) ? recentSessionsRaw : []
-  // Check live status for up to 15 most recent sessions marked 'live'
+  // Check live & scheduled status for up to 15 most recent active/scheduled sessions
   const checkedSessions = await Promise.all(
     recentSessionsInput.map(async (s, idx) => {
-      if (s.status !== 'live' || idx >= 15) return s
-      const room = await r.get<{ closed?: boolean; phase?: string }>(`game:${s.code}`)
+      if ((s.status !== 'live' && s.status !== 'scheduled') || idx >= 15) return s
+      const room = await r.get<{
+        closed?: boolean
+        phase?: string
+        scheduledFor?: number
+        lobbyOpenEarly?: boolean
+      }>(`game:${s.code}`)
       if (!room || room.closed) {
         return { ...s, status: 'ended' as const }
       }
       if (room.phase === 'finished') {
         return { ...s, status: 'completed' as const }
       }
+      if (typeof room.scheduledFor === 'number' && Number.isFinite(room.scheduledFor)) {
+        const [rsvpCount, liveLobbyCount] = await Promise.all([
+          r.hlen(`game:${s.code}:rsvp`),
+          r.hlen(`game:${s.code}:names`),
+        ])
+        const lobbyOpensAt = room.scheduledFor - 15 * 60 * 1000
+        const isLockedScheduled =
+          (room.phase ?? 'lobby') === 'lobby' && !room.lobbyOpenEarly && now < lobbyOpensAt
+        return {
+          ...s,
+          status: isLockedScheduled ? ('scheduled' as const) : ('live' as const),
+          scheduledFor: room.scheduledFor,
+          rsvpCount,
+          playersJoined: Math.max(s.playersJoined, liveLobbyCount),
+        }
+      }
       return s
     })
   )
 
   const liveRoomsNow = checkedSessions.filter(s => s.status === 'live').length
+  const scheduledRoomsNow = checkedSessions.filter(s => s.status === 'scheduled').length
+  const totalScheduledRsvps = checkedSessions
+    .filter(s => s.status === 'scheduled' || (s.status === 'live' && Boolean(s.scheduledFor)))
+    .reduce((acc, s) => acc + (s.rsvpCount ?? 0), 0)
 
   // Today snapshot for sub-labels
   const [todayHash, todayVisitorsCount] = await Promise.all([
@@ -724,6 +801,8 @@ export async function getAdminDashboardData(
       reactionsSent,
       avgPlayersPerSession: roomsCreated > 0 ? Number((playersJoined / roomsCreated).toFixed(1)) : 0,
       liveRoomsNow,
+      scheduledRoomsNow,
+      totalScheduledRsvps,
     },
     today: todayStats,
     daily: dailyResults,

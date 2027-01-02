@@ -8,6 +8,7 @@ import { BrandLogo } from '@/components/BrandLogo'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import type { AdminDashboardData, DailyMetricPoint } from '@/lib/analytics/admin-metrics'
 import { ADMIN_DATE_RANGES, type AdminDateRange } from '@/lib/analytics/posthog-query'
+import { formatScheduledDateTime } from '@/lib/game/calendar'
 
 type MetricTab = 'visitors' | 'pageViews' | 'roomsCreated' | 'playersJoined' | 'answersSubmitted'
 
@@ -289,7 +290,7 @@ export function AdminDashboardClient() {
           .join(',')
       ),
       '',
-      ['Code', 'Title', 'Format', 'Questions', 'Players', 'Answers', 'Status', 'CreatedAt'].join(','),
+      ['Code', 'Title', 'Format', 'Questions', 'Players', 'RSVPs', 'Answers', 'Status', 'ScheduledFor', 'CreatedAt'].join(','),
       ...data.recentSessions.map(s =>
         [
           s.code,
@@ -297,8 +298,10 @@ export function AdminDashboardClient() {
           s.format,
           s.questionCount,
           s.playersJoined,
+          s.rsvpCount ?? 0,
           s.answersSubmitted,
           s.status,
+          s.scheduledFor ? new Date(s.scheduledFor).toISOString() : '',
           new Date(s.createdAt).toISOString(),
         ]
           .map(escapeCsv)
@@ -577,6 +580,13 @@ export function AdminDashboardClient() {
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-[#00A88F]" />
                 </span>
                 {t.liveRoomsNow} live
+              </span>
+            )}
+            {t && t.scheduledRoomsNow > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-[11px] font-bold text-[#92400E] tabular-nums">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#F5A623]" />
+                {t.scheduledRoomsNow} scheduled
+                {t.totalScheduledRsvps > 0 ? ` · ${t.totalScheduledRsvps} RSVPs` : ''}
               </span>
             )}
           </div>
@@ -1171,7 +1181,7 @@ export function AdminDashboardClient() {
                 Recent Sessions
               </h2>
               <p className="mt-0.5 text-xs font-medium text-[#667085]">
-                Latest live and completed rooms
+                Latest live, scheduled, and completed rooms
               </p>
             </div>
             <span className="rounded-full bg-[#F4F1EA] px-3 py-1 text-[11px] font-bold text-[#475467] tabular-nums">
@@ -1200,17 +1210,22 @@ export function AdminDashboardClient() {
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tracking-[0.05em] uppercase ${
                           s.status === 'live'
                             ? 'bg-[#D1FAE5] text-[#047857]'
-                            : s.status === 'completed'
-                              ? 'bg-[#EEF4FF] text-[#3B66F5]'
-                              : 'bg-[#F4F1EA] text-[#667085]'
+                            : s.status === 'scheduled'
+                              ? 'bg-[#FEF3C7] text-[#92400E]'
+                              : s.status === 'completed'
+                                ? 'bg-[#EEF4FF] text-[#3B66F5]'
+                                : 'bg-[#F4F1EA] text-[#667085]'
                         }`}
                       >
                         {s.status === 'live' && (
                           <span className="h-1.5 w-1.5 rounded-full bg-[#00A88F]" />
                         )}
+                        {s.status === 'scheduled' && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#F5A623]" />
+                        )}
                         {s.status}
                       </span>
-                      {s.status === 'live' && !pitchView && (
+                      {(s.status === 'live' || s.status === 'scheduled') && !pitchView && (
                         <button
                           type="button"
                           onClick={() =>
@@ -1228,9 +1243,23 @@ export function AdminDashboardClient() {
                     </div>
                   </div>
                   <p className="mt-2 truncate text-sm font-bold text-[#101828]">{s.title}</p>
+                  {s.scheduledFor && (
+                    <p className="mt-0.5 text-[11px] font-semibold text-[#92400E]">
+                      Scheduled: {formatScheduledDateTime(s.scheduledFor)}
+                    </p>
+                  )}
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#667085] tabular-nums">
                     <span>{s.format}</span>
-                    <span>{s.playersJoined} players</span>
+                    {s.status === 'scheduled' ? (
+                      <span className="font-extrabold text-[#047857]">
+                        {s.rsvpCount ?? 0} reg
+                      </span>
+                    ) : (
+                      <span>
+                        {s.playersJoined} players
+                        {s.scheduledFor && (s.rsvpCount ?? 0) > 0 ? ` / ${s.rsvpCount} reg` : ''}
+                      </span>
+                    )}
                     <span>{s.answersSubmitted} answers</span>
                     <span>{s.questionCount} Q</span>
                     <span>{formatRelative(s.createdAt)}</span>
@@ -1272,12 +1301,28 @@ export function AdminDashboardClient() {
                           {formatCode(s.code)}
                         </span>
                       </td>
-                      <td className="max-w-[240px] truncate py-3.5 pr-4 font-bold text-[#101828]">
-                        {s.title}
+                      <td className="max-w-[240px] py-3.5 pr-4">
+                        <p className="truncate font-bold text-[#101828]">{s.title}</p>
+                        {s.scheduledFor && (
+                          <p className="mt-0.5 truncate text-[10px] font-semibold text-[#92400E]">
+                            {formatScheduledDateTime(s.scheduledFor)}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3.5 pr-4 text-[#475467]">{s.format}</td>
                       <td className="py-3.5 pr-4 font-extrabold text-[#101828] tabular-nums">
-                        {s.playersJoined}
+                        {s.status === 'scheduled' ? (
+                          <span className="text-[#047857]">{s.rsvpCount ?? 0} reg</span>
+                        ) : (
+                          <span>
+                            {s.playersJoined}
+                            {s.scheduledFor && (s.rsvpCount ?? 0) > 0 && (
+                              <span className="ml-1 text-[10px] font-semibold text-[#667085]">
+                                / {s.rsvpCount} reg
+                              </span>
+                            )}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 pr-4 text-[#475467] tabular-nums">
                         {s.answersSubmitted}
@@ -1292,17 +1337,22 @@ export function AdminDashboardClient() {
                             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-[0.05em] uppercase ${
                               s.status === 'live'
                                 ? 'bg-[#D1FAE5] text-[#047857]'
-                                : s.status === 'completed'
-                                  ? 'bg-[#EEF4FF] text-[#3B66F5]'
-                                  : 'bg-[#F4F1EA] text-[#667085]'
+                                : s.status === 'scheduled'
+                                  ? 'bg-[#FEF3C7] text-[#92400E]'
+                                  : s.status === 'completed'
+                                    ? 'bg-[#EEF4FF] text-[#3B66F5]'
+                                    : 'bg-[#F4F1EA] text-[#667085]'
                             }`}
                           >
                             {s.status === 'live' && (
                               <span className="h-1.5 w-1.5 rounded-full bg-[#00A88F]" />
                             )}
+                            {s.status === 'scheduled' && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#F5A623]" />
+                            )}
                             {s.status}
                           </span>
-                          {s.status === 'live' && !pitchView && (
+                          {(s.status === 'live' || s.status === 'scheduled') && !pitchView && (
                             <button
                               type="button"
                               onClick={() =>
@@ -1359,13 +1409,15 @@ export function AdminDashboardClient() {
                     const dot =
                       ev.type === 'room_created'
                         ? '#00A88F'
-                        : ev.type === 'player_joined'
-                          ? '#E85D75'
-                          : ev.type === 'game_finished'
-                            ? '#3B66F5'
-                            : ev.type === 'deck_generated'
-                              ? '#F4A62A'
-                              : '#7C5CFA'
+                        : ev.type === 'rsvp'
+                          ? '#196CFF'
+                          : ev.type === 'player_joined'
+                            ? '#E85D75'
+                            : ev.type === 'game_finished'
+                              ? '#3B66F5'
+                              : ev.type === 'deck_generated'
+                                ? '#F4A62A'
+                                : '#7C5CFA'
                     return (
                       <li
                         key={ev.id}

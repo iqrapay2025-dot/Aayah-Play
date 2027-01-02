@@ -44,9 +44,12 @@ export async function POST(req: Request) {
       `${k}:correctCount`,
       `${k}:totalTimeMs`,
       `${k}:answeredCount`,
+      `${k}:lastSeen`,
+      `${k}:kicked`,
+      `${k}:rsvp`,
     ]
     for (let i = 0; i < boundedCount; i += 1) {
-      keysToDelete.push(`${k}:a:${i}`)
+      keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)
     }
     await r.del(...keysToDelete)
     await r.set(k, { ...room, closed: true, reactions: [] }, { ex: 60 })

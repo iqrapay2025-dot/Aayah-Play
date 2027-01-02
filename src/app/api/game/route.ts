@@ -6,6 +6,7 @@ import {
   recordPlayerJoined,
   recordRoomClosed,
   recordRoomCreated,
+  recordRsvpUpdated,
 } from '@/lib/analytics/admin-metrics'
 import { captureServerEvent } from '@/lib/analytics/posthog-server'
 import { LOBBY_UNLOCK_BEFORE_MS } from '@/lib/game/calendar'
@@ -1179,6 +1180,7 @@ export async function POST(req: Request) {
       maxPlayers: settings.maxPlayers,
       teamMode: settings.teamMode,
       teamCount: settings.teamCount,
+      ...(scheduledFor ? { scheduledFor } : {}),
     })
 
     return Response.json({ code, host, ...(scheduledFor ? { scheduledFor } : {}) })
@@ -1247,6 +1249,12 @@ export async function POST(req: Request) {
     await r.expire(`${k}:rsvp`, roomTtl)
     invalidateRoomCache(code)
     const rsvpCount = await r.hlen(`${k}:rsvp`)
+    void recordRsvpUpdated({
+      code,
+      name,
+      rsvpCount,
+      isUpdate: Boolean(alreadyExists),
+    })
     return Response.json({ ok: true, rsvpId, name, avatar, team, rsvpCount })
   }
 
@@ -1258,6 +1266,12 @@ export async function POST(req: Request) {
     await r.hdel(`${k}:rsvp`, rsvpId)
     invalidateRoomCache(code)
     const rsvpCount = await r.hlen(`${k}:rsvp`)
+    void recordRsvpUpdated({
+      code,
+      name: '',
+      rsvpCount,
+      isUpdate: true,
+    })
     return Response.json({ ok: true, rsvpCount })
   }
 
