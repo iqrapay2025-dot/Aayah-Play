@@ -48,6 +48,7 @@ export function getActiveTeams(count: number): TeamMeta[] {
 export type RoomSession = {
   host?: string
   id?: string
+  rsvpId?: string
   name?: string
   avatar?: string
   team?: TeamId
@@ -135,7 +136,7 @@ export function writeSession(code: string, session: RoomSession): void {
   }
   try {
     window.localStorage.setItem(key, payload)
-    if (cleanCode.length === 6) {
+    if (cleanCode.length === 6 && (session.host || session.id)) {
       const lastRoom: LastActiveRoom = {
         code: cleanCode,
         ...(session.name ? { name: session.name } : {}),

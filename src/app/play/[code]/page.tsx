@@ -90,6 +90,14 @@ type ReactionItem = {
   at: number
 }
 
+type RsvpEntry = {
+  id: string
+  name: string
+  avatar: string
+  team: TeamId | null
+  at: number
+}
+
 type GameState = {
   title?: string
   q: number
@@ -99,6 +107,8 @@ type GameState = {
   lobbyOpensAt?: number | null
   lobbyLocked?: boolean
   lobbyOpenEarly?: boolean
+  rsvpCount?: number
+  rsvps?: RsvpEntry[]
   left: number
   countdownLeft?: number
   roundSeconds?: number
@@ -391,7 +401,14 @@ function PlayRoomInner() {
         }
       } else {
         const saved = readSession(rawCode)
-        if (saved) setSession(saved)
+        if (saved) {
+          setSession(saved)
+          if (saved.rsvpId && !saved.id && !saved.host) {
+            if (saved.name) setJoinName(saved.name)
+            if (saved.avatar) setJoinAvatar(saved.avatar as AvatarId)
+            if (saved.team) setJoinTeam(saved.team)
+          }
+        }
       }
     }
     setHydrated(true)
@@ -1043,6 +1060,60 @@ function PlayRoomInner() {
     }
   }
 
+  const handleRsvpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (!joinName.trim()) {
+      setErr('Enter your nickname to reserve your spot.')
+      return
+    }
+    setBusy(true)
+    setErr('')
+    try {
+      const d = await post({
+        action: 'rsvp',
+        code: rawCode,
+        name: joinName.trim(),
+        avatar: joinAvatar,
+        ...(joinTeam ? { team: joinTeam } : {}),
+        ...(session?.rsvpId ? { rsvpId: session.rsvpId } : {}),
+      })
+      if (!d) return
+      const nextSession: RoomSession = {
+        rsvpId: d.rsvpId,
+        name: d.name ?? joinName.trim(),
+        avatar: d.avatar ?? joinAvatar,
+        ...(d.team ? { team: d.team } : {}),
+        expiresAt: (s?.scheduledFor ?? Date.now()) + 24 * 60 * 60 * 1000,
+      }
+      writeSession(rawCode, nextSession)
+      setSession(nextSession)
+      await fetchState()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCancelRsvp = async () => {
+    if (!session?.rsvpId || busy) return
+    setBusy(true)
+    setErr('')
+    try {
+      const d = await post({
+        action: 'cancel_rsvp',
+        code: rawCode,
+        rsvpId: session.rsvpId,
+      })
+      if (d) {
+        clearSession(rawCode)
+        setSession(null)
+        await fetchState()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleAnswer = async (choice: number) => {
     if (!session?.id || picked !== null || rendered?.phase !== 'question') return
     setPicked(choice)
@@ -1297,6 +1368,8 @@ function PlayRoomInner() {
     : null
   const formattedCode = rawCode.length === 6 ? `${rawCode.slice(0, 3)} ${rawCode.slice(3)}` : rawCode
   const isTypeAnswer = view?.question?.type === 'type-answer'
+  const isInRoom = Boolean(session?.host || session?.id)
+  const isRsvped = Boolean(session?.rsvpId && !isInRoom)
 
   // ==================== MENTIMOTE PRIVATE HOST PHONE REMOTE ====================
   if (isRemoteMode && session?.host) {
@@ -1535,7 +1608,7 @@ function PlayRoomInner() {
       )}
 
       {/* Mentimeter Bottom-Right Live Voter / Player Counter Pill */}
-      {!notFound && session && view && view.phase !== 'lobby' && view.phase !== 'finished' && (
+      {!notFound && session && isInRoom && view && view.phase !== 'lobby' && view.phase !== 'finished' && (
         <div
           className="fixed right-3 bottom-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-[#E4E7EC] bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-[#101828] shadow-sm tabular-nums sm:right-6 sm:bottom-5 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
           style={themeCardStyle}
@@ -1738,11 +1811,19 @@ function PlayRoomInner() {
         )}
 
         {/* Player / Visitor Scheduled Quiz Countdown Screen */}
-        {!roomClosed && !notFound && hydrated && !session && s?.lobbyLocked && s?.scheduledFor && scheduledParts && (
+        {!roomClosed && !notFound && hydrated && !isInRoom && s?.lobbyLocked && s?.scheduledFor && scheduledParts && (
           <section className="stage-enter mx-auto max-w-lg rounded-2xl border border-[#E4E7EC] bg-white p-6 text-center text-[#101828] sm:p-9">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF4FF] px-3.5 py-1 text-xs font-bold tracking-wider text-[#196CFF] uppercase tabular-nums">
-              Scheduled Quiz · Room {formattedCode}
-            </span>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF4FF] px-3.5 py-1 text-xs font-bold tracking-wider text-[#196CFF] uppercase tabular-nums">
+                Scheduled Quiz · Room {formattedCode}
+              </span>
+              {(s.rsvpCount ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-3 py-1 text-xs font-bold text-[#047857] tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#0F9D7A]" aria-hidden="true" />
+                  {s.rsvpCount} {s.rsvpCount === 1 ? 'player' : 'players'} registered
+                </span>
+              )}
+            </div>
             <h1 className="mt-3 text-2xl font-extrabold tracking-[-0.03em] sm:text-3xl">
               {s.title || 'Live Quiz Session'}
             </h1>
@@ -1777,10 +1858,118 @@ function PlayRoomInner() {
             <div className="mt-5 rounded-xl border border-[#BFDBFE] bg-[#EEF4FF] px-4 py-3 text-xs leading-relaxed font-medium text-[#1E3A8A]">
               Waiting room opens at{' '}
               <strong>{s.lobbyOpensAt ? formatShortTime(s.lobbyOpensAt) : '15 min before start'}</strong>{' '}
-              (15 minutes before start). Keep this page open — it unlocks automatically.
+              (15 minutes before start). Reserve your spot now — you will stay counted even if you close this tab.
             </div>
 
-            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+            {isRsvped ? (
+              <div className="mt-5 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-left text-[#065F46]">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <PlayerAvatar avatarId={(session?.avatar as AvatarId) || joinAvatar} size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-extrabold text-[#101828]">
+                        Spot reserved as {session?.name || joinName}
+                      </p>
+                      <p className="text-xs font-medium text-[#065F46]">
+                        Saved even if you close this tab.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleCancelRsvp()}
+                    className="shrink-0 cursor-pointer text-xs font-bold text-[#B42318] hover:underline disabled:opacity-50"
+                  >
+                    Cancel spot
+                  </button>
+                </div>
+                <p className="mt-2.5 text-xs leading-relaxed text-[#065F46]">
+                  Come back 15 minutes before start — or leave this page open and it will unlock automatically.
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleRsvpSubmit}
+                className="mt-5 space-y-4 rounded-2xl border border-[#E4E7EC] bg-[#FAF9F6] p-4 text-left"
+              >
+                <p className="text-xs font-bold tracking-wider text-[#344054] uppercase">
+                  Reserve Your Spot
+                </p>
+                <input
+                  id="rsvp-name"
+                  maxLength={20}
+                  placeholder="Enter your nickname"
+                  value={joinName}
+                  onChange={e => setJoinName(e.target.value)}
+                  className="w-full rounded-xl border border-[#D0D5DD] bg-white px-4 py-3 text-base font-bold text-[#101828] focus:border-[#196CFF] focus:outline-none"
+                />
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[11px] font-bold tracking-wider text-[#475467] uppercase">
+                      Avatar
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setJoinAvatar(getRandomAvatar())}
+                      className="cursor-pointer text-xs font-bold text-[#196CFF]"
+                    >
+                      Shuffle
+                    </button>
+                  </div>
+                  <AvatarPicker value={joinAvatar} onChange={setJoinAvatar} />
+                </div>
+                {s.settings?.teamMode && (
+                  <div>
+                    <span className="mb-2 block text-[11px] font-bold tracking-wider text-[#475467] uppercase">
+                      Team Preference
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setJoinTeam('')}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
+                          joinTeam === ''
+                            ? 'border-[#101828] bg-[#101828] text-white'
+                            : 'border-[#E4E7EC] bg-white text-[#475467]'
+                        }`}
+                      >
+                        Auto Balance
+                      </button>
+                      {getActiveTeams(s.settings.teamCount ?? 2).map(t => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setJoinTeam(t.id)}
+                          className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold ${
+                            joinTeam === t.id ? 'text-white' : 'border-[#E4E7EC] bg-white text-[#101828]'
+                          }`}
+                          style={
+                            joinTeam === t.id ? { backgroundColor: t.bg, borderColor: t.bg } : undefined
+                          }
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: joinTeam === t.id ? '#FFFFFF' : t.bg }}
+                          />
+                          <span>{t.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="btn-slide flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#196CFF] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#155EEF] disabled:opacity-60"
+                >
+                  <span>{busy ? 'Reserving…' : 'Reserve My Spot'}</span>
+                  <span aria-hidden="true" className="btn-arrow">→</span>
+                </button>
+              </form>
+            )}
+
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
               <button
                 type="button"
                 onClick={() =>
@@ -1791,14 +1980,18 @@ function PlayRoomInner() {
                     joinUrl: shareUrl,
                   })
                 }
-                className="cursor-pointer rounded-full bg-[#196CFF] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#155EEF]"
+                className={`cursor-pointer rounded-full px-5 py-2.5 text-xs font-bold transition-colors sm:text-sm ${
+                  isRsvped
+                    ? 'bg-[#196CFF] text-white hover:bg-[#155EEF]'
+                    : 'border border-[#D0D5DD] bg-white text-[#101828] hover:border-[#196CFF] hover:text-[#196CFF]'
+                }`}
               >
                 Download Calendar Reminder (.ics)
               </button>
               <button
                 type="button"
                 onClick={() => copyText(shareUrl, 'link')}
-                className="cursor-pointer rounded-full border border-[#D0D5DD] bg-white px-5 py-3 text-sm font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF]"
+                className="cursor-pointer rounded-full border border-[#D0D5DD] bg-white px-5 py-2.5 text-xs font-bold text-[#101828] transition-colors hover:border-[#196CFF] hover:text-[#196CFF] sm:text-sm"
               >
                 {copied === 'link' ? 'Invite Link Copied!' : 'Copy Invite Link'}
               </button>
@@ -1807,8 +2000,14 @@ function PlayRoomInner() {
         )}
 
         {/* Inline Join Form */}
-        {!roomClosed && !notFound && hydrated && !session && !(s?.lobbyLocked && s?.scheduledFor) && (
+        {!roomClosed && !notFound && hydrated && !isInRoom && !(s?.lobbyLocked && s?.scheduledFor) && (
           <section className="stage-enter mx-auto max-w-lg rounded-2xl border border-[#E4E7EC] bg-white p-6 text-[#101828] sm:p-9">
+            {isRsvped && (
+              <div className="mb-5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs font-semibold text-[#065F46]">
+                Waiting room is now open! Your spot is reserved as{' '}
+                <strong>{session?.name || joinName}</strong> — tap Enter Waiting Room to join.
+              </div>
+            )}
             <div className="text-center">
               <span className="inline-flex rounded-full bg-[#EEF4FF] px-3.5 py-1 text-xs font-bold tracking-wider text-[#196CFF] uppercase tabular-nums">
                 Room {formattedCode}
@@ -1904,12 +2103,12 @@ function PlayRoomInner() {
           </section>
         )}
 
-        {!notFound && hydrated && session && !view && (
+        {!notFound && hydrated && isInRoom && !view && (
           <BrandLoader fullScreen={false} label="Connecting to room…" />
         )}
 
         {/* ==================== 6-PHASE MENTIMETER ROOM ==================== */}
-        {!notFound && session && view && (
+        {!notFound && session && isInRoom && view && (
           <div
             key={`${view.phase}-${view.q}`}
             className={`${stageClass} ${isFullscreen ? 'flex min-h-0 flex-1 flex-col' : ''}`}
@@ -2165,6 +2364,16 @@ function PlayRoomInner() {
                             {String(scheduledParts.seconds).padStart(2, '0')}s
                           </p>
                         </div>
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-extrabold tabular-nums ${
+                            theme.isDark
+                              ? 'bg-[#0F9D7A]/20 text-[#6EE7B7]'
+                              : 'bg-white text-[#047857] border border-[#A7F3D0]'
+                          }`}
+                        >
+                          <span className="h-2 w-2 rounded-full bg-[#0F9D7A]" aria-hidden="true" />
+                          <span>{view.rsvpCount ?? 0} registered</span>
+                        </span>
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -2249,6 +2458,11 @@ function PlayRoomInner() {
                             ? `Starts in ${scheduledParts.days > 0 ? `${scheduledParts.days}d ` : ''}${scheduledParts.hours > 0 ? `${scheduledParts.hours}h ` : ''}${String(scheduledParts.minutes).padStart(2, '0')}m ${String(scheduledParts.seconds).padStart(2, '0')}s`
                             : 'Start time reached — ready when you are'}
                         </span>
+                        {(view.rsvpCount ?? 0) > 0 && (
+                          <span className="ml-2 inline-flex rounded-full bg-black/10 px-2 py-0.5 text-[11px] font-bold tabular-nums">
+                            {view.rsvpCount} registered · {playerCount} in lobby
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
@@ -2485,6 +2699,50 @@ function PlayRoomInner() {
                         })}
                       </div>
                     </>
+                  ) : view.lobbyLocked && (view.rsvps?.length ?? 0) > 0 ? (
+                    <div
+                      className={`mt-6 rounded-2xl border p-5 ${
+                        theme.isDark
+                          ? 'border-white/12 bg-white/5 text-[#F8FAFC]'
+                          : 'border-[#E5E7EB] bg-[#FAF9F6] text-[#101828]'
+                      }`}
+                    >
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-extrabold">
+                          Registered ahead of time ({view.rsvpCount ?? view.rsvps?.length ?? 0})
+                        </p>
+                        <span
+                          className={`text-xs font-medium ${
+                            theme.isDark ? 'text-[#CBD5E1]' : 'text-[#475467]'
+                          }`}
+                        >
+                          Live waiting room opens at{' '}
+                          {view.lobbyOpensAt ? formatShortTime(view.lobbyOpensAt) : '15 min before start'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(view.rsvps ?? []).map(r => (
+                          <span
+                            key={r.id}
+                            className={`inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs font-bold ${
+                              theme.isDark
+                                ? 'border-white/15 bg-[#181F3A] text-white'
+                                : 'border-[#E4E7EC] bg-white text-[#101828]'
+                            }`}
+                          >
+                            <PlayerAvatar avatarId={r.avatar as AvatarId} size="xs" />
+                            <span>{r.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                      <p
+                        className={`mt-3 text-xs ${
+                          theme.isDark ? 'text-[#94A3B8]' : 'text-[#667085]'
+                        }`}
+                      >
+                        They can enter the live waiting room automatically 15 minutes before start, or whenever you click Open Lobby Early.
+                      </p>
+                    </div>
                   ) : (
                     <div
                       className={`mt-6 flex flex-1 items-center justify-center rounded-2xl border border-dashed px-4 py-14 text-center text-sm font-medium ${
@@ -2494,7 +2752,7 @@ function PlayRoomInner() {
                       }`}
                     >
                       {view.lobbyLocked
-                        ? 'Waiting room is currently locked for players. It will open automatically 15 minutes before start, or click Open Lobby Early above.'
+                        ? 'Waiting room is currently locked for players. Anyone who reserves a spot via your link will appear here live.'
                         : 'Waiting for the first player to join…'}
                     </div>
                   )}

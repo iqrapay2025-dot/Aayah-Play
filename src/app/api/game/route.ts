@@ -71,6 +71,14 @@ export type ReactionItem = {
   at: number
 }
 
+type RsvpEntry = {
+  id: string
+  name: string
+  avatar: string
+  team: TeamId | null
+  at: number
+}
+
 type Room = {
   host: string
   title?: string
@@ -265,6 +273,7 @@ type RoomSnapshot = {
   lastSeen: Record<string, number>
   kickedMap: Record<string, string>
   allAnswersByQ: Record<number, Record<string, string>>
+  rsvps: RsvpEntry[]
 }
 
 const roomCache = new Map<string, RoomSnapshot>()
@@ -381,6 +390,29 @@ const sanitizeAvatar = (value: unknown) => {
 const sanitizeTeam = (value: unknown): TeamId | null => {
   const id = String(value ?? '').trim().toLowerCase() as TeamId
   return VALID_TEAMS.has(id) ? id : null
+}
+
+function parseRsvpEntry(id: string, raw: unknown): RsvpEntry | null {
+  if (!id || raw === undefined || raw === null) return null
+  let obj: Record<string, unknown> | null = null
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') obj = parsed as Record<string, unknown>
+    } catch {
+      return null
+    }
+  } else if (typeof raw === 'object') {
+    obj = raw as Record<string, unknown>
+  }
+  if (!obj) return null
+  const name = stripControlChars(String(obj.name ?? '')).trim().slice(0, 20)
+  if (!name) return null
+  const avatar = sanitizeAvatar(obj.avatar)
+  const team = sanitizeTeam(obj.team)
+  const atNum = Number(obj.at)
+  const at = Number.isFinite(atNum) && atNum > 0 ? atNum : 0
+  return { id, name, avatar, team, at }
 }
 
 const getRoomSettings = (room: Room): RoomSettings => ({
@@ -624,6 +656,7 @@ export async function GET(req: Request) {
     const roomQuestions = getRoomQuestions(room)
     const timing = computeTiming(room, settings, roomQuestions, now)
     const schedule = getScheduleState(room, timing.effectivePhase, now)
+    const rsvpCount = room.scheduledFor ? await r.hlen(`${k}:rsvp`) : 0
     return Response.json({
       exists: true,
       title: room.title ?? 'Surah Emoji Classics',
@@ -635,6 +668,7 @@ export async function GET(req: Request) {
       lobbyOpensAt: schedule.lobbyOpensAt,
       lobbyLocked: schedule.lobbyLocked,
       lobbyOpenEarly: schedule.lobbyOpenEarly,
+      rsvpCount,
     })
   }
 
@@ -698,6 +732,7 @@ export async function GET(req: Request) {
       timesRes,
       lastSeenRes,
       kickedRes,
+      rsvpRes,
     ] = await Promise.all([
       r.hgetall<Record<string, string>>(`${k}:names`),
       r.hgetall<Record<string, string>>(`${k}:avatars`),
@@ -722,7 +757,19 @@ export async function GET(req: Request) {
       needReveal ? r.hgetall<Record<string, string>>(`${k}:times${room.q}`) : Promise.resolve(null),
       r.hgetall<Record<string, number>>(`${k}:lastSeen`),
       r.hgetall<Record<string, string>>(`${k}:kicked`),
+      room.scheduledFor
+        ? r.hgetall<Record<string, unknown>>(`${k}:rsvp`)
+        : Promise.resolve(null),
     ])
+
+    const rsvps: RsvpEntry[] = []
+    if (rsvpRes) {
+      for (const [id, raw] of Object.entries(rsvpRes)) {
+        const parsed = parseRsvpEntry(id, raw)
+        if (parsed) rsvps.push(parsed)
+      }
+      rsvps.sort((a, b) => b.at - a.at)
+    }
 
     const allAnswersByQ: Record<number, Record<string, string>> = {}
     if (needFinished) {
@@ -758,6 +805,7 @@ export async function GET(req: Request) {
       lastSeen: lastSeenRes ?? {},
       kickedMap: kickedRes ?? {},
       allAnswersByQ,
+      rsvps,
     }
     setCachedSnapshot(code, snapshot)
   }
@@ -782,6 +830,7 @@ export async function GET(req: Request) {
     lastSeen,
     kickedMap,
     allAnswersByQ,
+    rsvps,
   } = snapshot
 
   const q = roomQuestions[room.q]
@@ -1011,6 +1060,8 @@ export async function GET(req: Request) {
     lobbyOpensAt: schedule.lobbyOpensAt,
     lobbyLocked: schedule.lobbyLocked,
     lobbyOpenEarly: schedule.lobbyOpenEarly,
+    rsvpCount: rsvps.length,
+    rsvps: isHostCaller ? rsvps.slice(0, 100) : rsvps.slice(0, 20),
     left: timing.effectivePhase === 'question' ? timing.timeLeft : 0,
     countdownLeft: timing.effectivePhase === 'countdown' ? timing.countdownLeft : 0,
     roundSeconds: timing.totalSeconds,
@@ -1163,6 +1214,51 @@ export async function POST(req: Request) {
     await r.set(k, { ...room, lobbyOpenEarly: true }, { ex: getRoomTtl(room, now) })
     invalidateRoomCache(code)
     return Response.json({ ok: true, lobbyOpenEarly: true })
+  }
+
+  if (b.action === 'rsvp') {
+    const rl = await checkRateLimit(req, 'game_join', 1200, 600)
+    if (!rl.allowed) return bad('Too many requests. Please wait briefly.', 429)
+    if (room.closed) return bad('This session has been ended by the host', 410)
+    if (room.phase === 'finished') return bad('This game has already finished')
+    if (!room.scheduledFor) return bad('This room is not a scheduled quiz.')
+
+    const name = stripControlChars(String(b.name ?? '')).trim().slice(0, 20)
+    if (!name) return bad('Enter a name')
+    const avatar = sanitizeAvatar(b.avatar)
+    const team = sanitizeTeam(b.team)
+    const rawRsvpId = typeof b.rsvpId === 'string' ? b.rsvpId.trim() : ''
+    const rsvpId =
+      rawRsvpId.length > 0 && rawRsvpId.length <= 64 ? rawRsvpId : crypto.randomUUID()
+
+    const alreadyExists = await r.hexists(`${k}:rsvp`, rsvpId)
+    if (!alreadyExists) {
+      const curCount = await r.hlen(`${k}:rsvp`)
+      if (curCount >= settings.maxPlayers) {
+        return bad(`This scheduled session is full (${settings.maxPlayers} players max)`)
+      }
+    }
+
+    const now = Date.now()
+    const roomTtl = getRoomTtl(room, now)
+    await r.hset(`${k}:rsvp`, {
+      [rsvpId]: JSON.stringify({ name, avatar, team, at: now }),
+    })
+    await r.expire(`${k}:rsvp`, roomTtl)
+    invalidateRoomCache(code)
+    const rsvpCount = await r.hlen(`${k}:rsvp`)
+    return Response.json({ ok: true, rsvpId, name, avatar, team, rsvpCount })
+  }
+
+  if (b.action === 'cancel_rsvp') {
+    const rl = await checkRateLimit(req, 'game_join', 1200, 600)
+    if (!rl.allowed) return bad('Too many requests. Please wait briefly.', 429)
+    const rsvpId = String(b.rsvpId ?? '').trim()
+    if (!rsvpId) return bad('Missing registration id')
+    await r.hdel(`${k}:rsvp`, rsvpId)
+    invalidateRoomCache(code)
+    const rsvpCount = await r.hlen(`${k}:rsvp`)
+    return Response.json({ ok: true, rsvpCount })
   }
 
   if (b.action === 'react') {
@@ -1320,6 +1416,7 @@ export async function POST(req: Request) {
     const keysToDelete = [
       ...PLAYER_HASH_SUFFIXES.map(suffix => `${k}:${suffix}`),
       `${k}:kicked`,
+      `${k}:rsvp`,
     ]
     for (let i = 0; i < roomQuestions.length; i += 1) {
       keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)
@@ -1537,6 +1634,7 @@ export async function POST(req: Request) {
       `${k}:correctCount`,
       `${k}:totalTimeMs`,
       `${k}:answeredCount`,
+      `${k}:rsvp`,
     ]
     for (let i = 0; i < roomQuestions.length; i += 1) {
       keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)

@@ -36,6 +36,7 @@ type RoomMeta = {
   lobbyOpensAt?: number | null
   lobbyLocked?: boolean
   lobbyOpenEarly?: boolean
+  rsvpCount?: number
 }
 
 function JoinFormInner() {
@@ -97,7 +98,12 @@ function JoinFormInner() {
       return
     }
     const existing = readSession(clean)
-    setSavedForCode(existing && (existing.id || existing.host) ? existing : null)
+    setSavedForCode(existing && (existing.id || existing.host || existing.rsvpId) ? existing : null)
+    if (existing?.rsvpId && !existing.id) {
+      if (existing.name) setName(prev => prev || existing.name || '')
+      if (existing.avatar) setAvatar(existing.avatar as AvatarId)
+      if (existing.team) setTeam(existing.team)
+    }
     const ctrl = new AbortController()
     setRoomStatus('loading')
     fetch(`/api/game?code=${clean}&meta=1`, { cache: 'no-store', signal: ctrl.signal })
@@ -161,14 +167,44 @@ function JoinFormInner() {
   const isScheduledLocked = Boolean(
     roomStatus === 'found' && roomMeta?.lobbyLocked && roomMeta.scheduledFor
   )
+  const isRsvped = Boolean(
+    savedForCode?.rsvpId && !savedForCode?.id && !savedForCode?.host
+  )
   const scheduledParts =
     isScheduledLocked && roomMeta?.scheduledFor
       ? getCountdownParts(roomMeta.scheduledFor, nowTick)
       : null
 
+  const handleCancelRsvp = async () => {
+    if (!savedForCode?.rsvpId || cleanCodeNow.length < 6 || busy) return
+    setBusy(true)
+    setErr('')
+    try {
+      const res = await fetch('/api/game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'cancel_rsvp',
+          code: cleanCodeNow,
+          rsvpId: savedForCode.rsvpId,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      clearSession(cleanCodeNow)
+      setSavedForCode(null)
+      if (res.ok && typeof data.rsvpCount === 'number') {
+        setRoomMeta(prev => (prev ? { ...prev, rsvpCount: data.rsvpCount } : prev))
+      }
+    } catch {
+      setErr('Network error while canceling spot. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy || isScheduledLocked) return
+    if (busy) return
     const cleanCode = code.replace(/\D/g, '').slice(0, 6)
     if (cleanCode.length < 6) {
       setErr('Enter the 6-digit room code from your host.')
@@ -176,7 +212,7 @@ function JoinFormInner() {
       return
     }
     if (!name.trim()) {
-      setErr('Choose a nickname before joining.')
+      setErr(isScheduledLocked ? 'Choose a nickname to reserve your spot.' : 'Choose a nickname before joining.')
       nameRef.current?.focus()
       return
     }
@@ -184,6 +220,38 @@ function JoinFormInner() {
     setErr('')
     try {
       const existing = readSession(cleanCode)
+      if (isScheduledLocked) {
+        const res = await fetch('/api/game', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'rsvp',
+            code: cleanCode,
+            name: name.trim(),
+            avatar,
+            ...(team ? { team } : {}),
+            ...(existing?.rsvpId ? { rsvpId: existing.rsvpId } : {}),
+          }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          setErr(data.error ?? 'Could not reserve your spot.')
+          return
+        }
+        const nextSaved: RoomSession = {
+          rsvpId: data.rsvpId,
+          name: data.name ?? name.trim(),
+          avatar: data.avatar ?? avatar,
+          ...(data.team ? { team: data.team } : {}),
+          expiresAt: (roomMeta?.scheduledFor ?? Date.now()) + 24 * 60 * 60 * 1000,
+        }
+        writeSession(cleanCode, nextSaved)
+        setSavedForCode(nextSaved)
+        if (typeof data.rsvpCount === 'number') {
+          setRoomMeta(prev => (prev ? { ...prev, rsvpCount: data.rsvpCount } : prev))
+        }
+        return
+      }
       const res = await fetch('/api/game', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -261,7 +329,7 @@ function JoinFormInner() {
         </div>
       )}
 
-      {savedForCode && roomStatus === 'found' && roomMeta?.phase !== 'finished' && (
+      {savedForCode && (savedForCode.id || savedForCode.host) && roomStatus === 'found' && roomMeta?.phase !== 'finished' && (
         <div className="menti-hero-rise flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#93C5FD] bg-[#EEF4FF] px-5 py-4 text-[#1E3A8A]">
           <div className="min-w-0">
             <p className="text-xs font-extrabold tracking-wider text-[#196CFF] uppercase">
@@ -433,16 +501,47 @@ function JoinFormInner() {
             </div>
           )}
 
+          {!isScheduledLocked && isRsvped && roomStatus === 'found' && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs font-semibold text-[#065F46]">
+              <span>
+                Waiting room is now open! Tap <strong>Enter Waiting Room</strong> below to join as{' '}
+                <strong>{savedForCode?.name || name}</strong>.
+              </span>
+            </div>
+          )}
+
           {isScheduledLocked && roomMeta?.scheduledFor && scheduledParts && (
             <div className="mt-6 space-y-4 rounded-2xl border border-[#BFDBFE] bg-[#EEF4FF] p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#196CFF] uppercase tracking-wider">
-                  Scheduled Quiz
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#196CFF] uppercase tracking-wider">
+                    Scheduled Quiz
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#047857] tabular-nums">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#0F9D7A]" aria-hidden="true" />
+                    {roomMeta.rsvpCount ?? 0} registered
+                  </span>
+                </div>
                 <span className="text-xs font-bold text-[#1E3A8A]">
                   {formatScheduledDateTime(roomMeta.scheduledFor)}
                 </span>
               </div>
+
+              {isRsvped && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs text-[#065F46]">
+                  <span className="font-bold">
+                    Spot reserved as {savedForCode?.name || name}. We will save it even if you close this tab.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleCancelRsvp()}
+                    className="cursor-pointer font-bold text-[#B42318] hover:underline disabled:opacity-50"
+                  >
+                    Cancel spot
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-4 gap-2 text-center">
                 {[
@@ -466,7 +565,7 @@ function JoinFormInner() {
               </div>
 
               <p className="text-xs leading-relaxed font-medium text-[#344054]">
-                Waiting room opens 15 minutes before start
+                Reserve your spot above now — the waiting room opens 15 minutes before start
                 {roomMeta.lobbyOpensAt ? ` (${formatShortTime(roomMeta.lobbyOpensAt)} your local time)` : ''}.
               </p>
 
@@ -485,7 +584,7 @@ function JoinFormInner() {
                       joinUrl: `${origin}/join?code=${cleanCodeNow}`,
                     })
                   }}
-                  className="cursor-pointer rounded-full bg-[#196CFF] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#155EEF]"
+                  className="cursor-pointer rounded-full bg-white px-4 py-2 text-xs font-bold text-[#196CFF] border border-[#BFDBFE] transition-colors hover:bg-[#DBEAFE]"
                 >
                   Download Calendar (.ics)
                 </button>
@@ -513,21 +612,23 @@ function JoinFormInner() {
 
           <button
             type="submit"
-            disabled={busy || isScheduledLocked}
+            disabled={busy}
             className="btn-slide mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#196CFF] px-6 py-3.5 text-sm font-bold text-white hover:bg-[#155EEF] disabled:opacity-60 sm:text-base"
           >
             <span>
               {busy
-                ? 'Joining Room…'
-                : isScheduledLocked && roomMeta?.lobbyOpensAt
-                  ? `Waiting Room Opens at ${formatShortTime(roomMeta.lobbyOpensAt)}`
+                ? isScheduledLocked
+                  ? 'Reserving Spot…'
+                  : 'Joining Room…'
+                : isScheduledLocked
+                  ? isRsvped
+                    ? 'Update Reserved Spot'
+                    : 'Reserve My Spot'
                   : 'Enter Waiting Room'}
             </span>
-            {!isScheduledLocked && (
-              <span aria-hidden="true" className="btn-arrow">
-                →
-              </span>
-            )}
+            <span aria-hidden="true" className="btn-arrow">
+              →
+            </span>
           </button>
         </form>
 
@@ -599,8 +700,10 @@ function JoinFormInner() {
           <div className="flex items-center justify-between gap-2 border-t border-[#E4E7EC] pt-3">
             <div className="flex min-w-0 items-center gap-2">
               <span className="h-2 w-2 shrink-0 rounded-full bg-[#00A88F]" aria-hidden="true" />
-              <p className="text-xs font-medium text-[#475467]">
-                Waiting for host…
+              <p className="text-xs font-medium text-[#475467] tabular-nums">
+                {isScheduledLocked
+                  ? `${roomMeta?.rsvpCount ?? 0} registered`
+                  : 'Waiting for host…'}
               </p>
             </div>
             <Link
