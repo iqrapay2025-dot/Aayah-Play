@@ -1,5 +1,5 @@
 import {
-  AdminDateRange,
+  type AdminDateRange,
   fetchPostHogHistoricalMetrics,
   getAdminDateRangeLabel,
 } from '@/lib/analytics/posthog-query'
@@ -114,6 +114,37 @@ const KEYS = {
 const MAX_RECENT_SESSIONS = 40
 const MAX_RECENT_EVENTS = 50
 const DAILY_SERIES_DAYS = 14
+const STALE_SESSION_MS = 24 * 60 * 60 * 1000
+
+async function closeStaleRoomInStore(
+  r: ReturnType<typeof getStore>,
+  code: string,
+  room: { questions?: unknown[]; [key: string]: unknown }
+): Promise<void> {
+  const k = `game:${code}`
+  const questionCount = Array.isArray(room.questions) ? room.questions.length : 20
+  const boundedCount = Math.max(0, Math.min(questionCount, 50))
+  const keysToDelete = [
+    `${k}:names`,
+    `${k}:avatars`,
+    `${k}:teams`,
+    `${k}:scores`,
+    `${k}:prevScores`,
+    `${k}:streaks`,
+    `${k}:bestStreaks`,
+    `${k}:correctCount`,
+    `${k}:totalTimeMs`,
+    `${k}:answeredCount`,
+    `${k}:lastSeen`,
+    `${k}:kicked`,
+    `${k}:rsvp`,
+  ]
+  for (let i = 0; i < boundedCount; i += 1) {
+    keysToDelete.push(`${k}:a${i}`, `${k}:pts${i}`, `${k}:times${i}`, `${k}:typed${i}`)
+  }
+  await r.del(...keysToDelete)
+  await r.set(k, { ...room, closed: true, reactions: [] }, { ex: 60 })
+}
 
 function todayKey(now = Date.now()): string {
   return new Date(now).toISOString().slice(0, 10)
@@ -620,41 +651,94 @@ export async function getAdminDashboardData(
   const dailyResults = dailyResultsWithCountries.map(d => d.point)
 
   const recentSessionsInput = Array.isArray(recentSessionsRaw) ? recentSessionsRaw : []
-  // Check live & scheduled status for up to 15 most recent active/scheduled sessions
+  let sessionsChanged = false
+  const autoEndedCodes: string[] = []
+  // Check live & scheduled status for ALL active/scheduled sessions; auto-end any >24h old
   const checkedSessions = await Promise.all(
-    recentSessionsInput.map(async (s, idx) => {
-      if ((s.status !== 'live' && s.status !== 'scheduled') || idx >= 15) return s
+    recentSessionsInput.map(async s => {
+      if (s.status !== 'live' && s.status !== 'scheduled') return s
       const room = await r.get<{
         closed?: boolean
         phase?: string
         scheduledFor?: number
         lobbyOpenEarly?: boolean
+        questions?: unknown[]
+        [key: string]: unknown
       }>(`game:${s.code}`)
-      if (!room || room.closed) {
-        return { ...s, status: 'ended' as const }
-      }
-      if (room.phase === 'finished') {
+      const scheduledFor =
+        typeof room?.scheduledFor === 'number' && Number.isFinite(room.scheduledFor)
+          ? room.scheduledFor
+          : typeof s.scheduledFor === 'number' && Number.isFinite(s.scheduledFor)
+            ? s.scheduledFor
+            : undefined
+      const refStart = scheduledFor ?? s.createdAt
+
+      if (room?.phase === 'finished') {
+        sessionsChanged = true
         return { ...s, status: 'completed' as const }
       }
-      if (typeof room.scheduledFor === 'number' && Number.isFinite(room.scheduledFor)) {
+      if (!room || room.closed) {
+        sessionsChanged = true
+        return { ...s, status: 'ended' as const }
+      }
+      if (now - refStart > STALE_SESSION_MS) {
+        await closeStaleRoomInStore(r, s.code, room)
+        sessionsChanged = true
+        autoEndedCodes.push(s.code)
+        return {
+          ...s,
+          status: 'ended' as const,
+          ...(scheduledFor ? { scheduledFor } : {}),
+        }
+      }
+      if (scheduledFor !== undefined) {
         const [rsvpCount, liveLobbyCount] = await Promise.all([
           r.hlen(`game:${s.code}:rsvp`),
           r.hlen(`game:${s.code}:names`),
         ])
-        const lobbyOpensAt = room.scheduledFor - 15 * 60 * 1000
+        const lobbyOpensAt = scheduledFor - 15 * 60 * 1000
         const isLockedScheduled =
           (room.phase ?? 'lobby') === 'lobby' && !room.lobbyOpenEarly && now < lobbyOpensAt
+        const nextStatus = isLockedScheduled ? ('scheduled' as const) : ('live' as const)
+        const nextPlayers = Math.max(s.playersJoined, liveLobbyCount)
+        if (
+          nextStatus !== s.status ||
+          scheduledFor !== s.scheduledFor ||
+          rsvpCount !== s.rsvpCount ||
+          nextPlayers !== s.playersJoined
+        ) {
+          sessionsChanged = true
+        }
         return {
           ...s,
-          status: isLockedScheduled ? ('scheduled' as const) : ('live' as const),
-          scheduledFor: room.scheduledFor,
+          status: nextStatus,
+          scheduledFor,
           rsvpCount,
-          playersJoined: Math.max(s.playersJoined, liveLobbyCount),
+          playersJoined: nextPlayers,
         }
       }
       return s
     })
   )
+
+  if (sessionsChanged) {
+    await r.set(KEYS.recentSessions, checkedSessions)
+  }
+
+  let recentEventsList = Array.isArray(recentEventsRaw) ? recentEventsRaw : []
+  if (autoEndedCodes.length > 0) {
+    for (const code of autoEndedCodes) {
+      await appendEvent({
+        type: 'game_finished',
+        label: `Room ${code} auto-ended`,
+        detail: 'Exceeded 24h active limit',
+      })
+    }
+    const refreshedEvents = await r.get<RecentEventEntry[]>(KEYS.recentEvents)
+    if (Array.isArray(refreshedEvents)) {
+      recentEventsList = refreshedEvents
+    }
+  }
 
   const liveRoomsNow = checkedSessions.filter(s => s.status === 'live').length
   const scheduledRoomsNow = checkedSessions.filter(s => s.status === 'scheduled').length
@@ -823,6 +907,6 @@ export async function getAdminDashboardData(
     })),
     formats: toBreakdown(formatsRaw, undefined, 8),
     recentSessions: checkedSessions,
-    recentEvents: Array.isArray(recentEventsRaw) ? recentEventsRaw : [],
+    recentEvents: recentEventsList,
   }
 }
