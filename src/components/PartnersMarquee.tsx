@@ -32,10 +32,16 @@ const PARTNERS: PartnerItem[] = [
     darkSrc: '/partners/herdeen-dark.png',
     heightClass: 'h-8 sm:h-9',
   },
+  {
+    name: 'MSSN UNILORIN',
+    lightSrc: '/partners/mssn-unilorin-light.png',
+    darkSrc: '/partners/mssn-unilorin-dark.png',
+    heightClass: 'h-8 sm:h-9',
+  },
 ]
 
 function PartnerRow({ clone = false }: { clone?: boolean }) {
-  // Repeat the 4 partners twice per half so ultrawide monitors always stay seamlessly filled
+  // Repeat partners twice per half so ultrawide monitors always stay seamlessly filled
   const items = [...PARTNERS, ...PARTNERS]
   return (
     <div
